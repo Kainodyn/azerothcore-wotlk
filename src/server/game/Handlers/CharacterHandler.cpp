@@ -1215,36 +1215,41 @@ void WorldSession::HandlePlayerLoginToCharInWorld(Player* pCurrChar)
     pCurrChar->SetInGameTime(GameTime::GetGameTimeMS().count());
 
     // Xinef: we need to resend all spell mods
+    // Ascension (CoA): per SpellFamilyName og i Extensions.dll sitt format (Player::SendSpellModifier)
     for (uint16 Opcode = SMSG_SET_FLAT_SPELL_MODIFIER; Opcode <= SMSG_SET_PCT_SPELL_MODIFIER; ++Opcode) // PCT = FLAT+1
     {
         uint32 modType = (Opcode == SMSG_SET_FLAT_SPELL_MODIFIER) ? SPELLMOD_FLAT : SPELLMOD_PCT;
-        for (uint32 opType = SPELLMOD_DAMAGE; opType < MAX_CLIENT_SPELLMOD; ++opType) // Ascension (CoA): bare typene klienten kjenner
+        for (uint32 opType = SPELLMOD_DAMAGE; opType < MAX_CLIENT_SPELLMOD; ++opType) // bare typene klienten kjenner
         {
-            int32 i = 0;
-            flag96 _mask = 0;
             SpellModContainer const& spellMods = pCurrChar->GetSpellModList(opType);
             if (spellMods.empty())
                 continue;
 
-            for (int32 eff = 0; eff < 96; ++eff)
+            std::set<uint32> families;
+            for (auto const& spellMod : spellMods)
+                if (spellMod->type == modType)
+                    families.insert(Player::SpellModFamily(spellMod->spellId));
+
+            for (uint32 family : families)
             {
-                if (eff != 0 && eff % 32 == 0)
-                    _mask[i++] = 0;
+                int32 i = 0;
+                flag96 _mask = 0;
+                for (int32 eff = 0; eff < 96; ++eff)
+                {
+                    if (eff != 0 && eff % 32 == 0)
+                        _mask[i++] = 0;
 
-                _mask[i] = uint32(1) << (eff - (32 * i));
-                int32 val = 0;
-                for (auto const& spellMod : spellMods)
-                    if (spellMod->type == modType && spellMod->mask & _mask)
-                        val += spellMod->value;
+                    _mask[i] = uint32(1) << (eff - (32 * i));
+                    int32 val = 0;
+                    for (auto const& spellMod : spellMods)
+                        if (spellMod->type == modType && spellMod->mask & _mask && Player::SpellModFamily(spellMod->spellId) == family)
+                            val += spellMod->value;
 
-                if (val == 0)
-                    continue;
+                    if (val == 0)
+                        continue;
 
-                WorldPacket data(Opcode, (1 + 1 + 4));
-                data << uint8(eff);
-                data << uint8(opType);
-                data << int32(val);
-                SendPacket(&data);
+                    pCurrChar->SendSpellModifier(Opcode, eff, opType, val, family);
+                }
             }
         }
     }

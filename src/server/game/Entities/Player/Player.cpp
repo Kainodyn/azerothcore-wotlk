@@ -10001,6 +10001,27 @@ template AC_GAME_API void Player::ApplySpellMod(uint32 spellId, SpellModOp op, i
 template AC_GAME_API void Player::ApplySpellMod(uint32 spellId, SpellModOp op, uint32& basevalue, Spell* spell, bool temporaryPet);
 template AC_GAME_API void Player::ApplySpellMod(uint32 spellId, SpellModOp op, float& basevalue, Spell* spell, bool temporaryPet);
 
+uint32 Player::SpellModFamily(uint32 spellId)
+{
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    return info ? info->SpellFamilyName : 0;
+}
+
+// Ascension (CoA): Extensions.dll leser SMSG_SET_FLAT/PCT_SPELL_MODIFIER som {u8 modus, u8 bit, ...}. Modus 0 er
+// {u8 op, i32 verdi, u32 SpellFamilyName} og indekserer klientens tabell [familie * 0x11A0 + bit * 0x1F + op] uten
+// kontroll. Stock-formatet {u8 bit, u8 op, i32} gir derfor skriving utenfor tabellen og krasj. Som CoA
+// (Player::SendSpellModifier).
+void Player::SendSpellModifier(uint16 opcode, uint8 eff, uint8 op, int32 value, uint32 spellFamily) const
+{
+    WorldPacket data(opcode, 11);
+    data << uint8(0);
+    data << uint8(eff);
+    data << uint8(op);
+    data << int32(value);
+    data << uint32(spellFamily);
+    SendDirectMessage(&data);
+}
+
 void Player::AddSpellMod(SpellModifier* mod, bool apply)
 {
     if (!mod)
@@ -10018,6 +10039,8 @@ void Player::AddSpellMod(SpellModifier* mod, bool apply)
 
     LOG_DEBUG("spells.aura", "Player::AddSpellMod {}", mod->spellId);
     uint16 Opcode = (mod->type == SPELLMOD_FLAT) ? SMSG_SET_FLAT_SPELL_MODIFIER : SMSG_SET_PCT_SPELL_MODIFIER;
+    // Ascension (CoA): klienten holder én tabell per SpellFamilyName, så summen gjelder bare samme familie
+    uint32 const spellFamily = SpellModFamily(mod->spellId);
 
     int i = 0;
     flag96 _mask = 0;
@@ -10032,15 +10055,11 @@ void Player::AddSpellMod(SpellModifier* mod, bool apply)
             int32 val = 0;
             for (SpellModContainer::iterator itr = m_spellMods[mod->op].begin(); itr != m_spellMods[mod->op].end(); ++itr)
             {
-                if ((*itr)->type == mod->type && (*itr)->mask & _mask)
+                if ((*itr)->type == mod->type && (*itr)->mask & _mask && SpellModFamily((*itr)->spellId) == spellFamily)
                     val += (*itr)->value;
             }
             val += apply ? mod->value : -(mod->value);
-            WorldPacket data(Opcode, (1 + 1 + 4));
-            data << uint8(eff);
-            data << uint8(mod->op);
-            data << int32(val);
-            SendDirectMessage(&data);
+            SendSpellModifier(Opcode, eff, mod->op, val, spellFamily);
         }
     }
 

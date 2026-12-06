@@ -324,12 +324,8 @@ public:
             ChatHandler(target->GetSession()).PSendSysMessage(LANG_YOURS_SPELLFLATID_CHANGED, handler->GetNameLink(), spellFlatID, val, mark ? *mark : 65535);
         }
 
-        WorldPacket data(SMSG_SET_FLAT_SPELL_MODIFIER, (1 + 1 + 2 + 2));
-        data << uint8(spellFlatID);
-        data << uint8(op);
-        data << uint16(val);
-        data << uint16(mark ? *mark : 65535);
-        target->SendDirectMessage(&data);
+        // Ascension (CoA): Extensions.dll sitt format (Player::SendSpellModifier); familie 0
+        target->SendSpellModifier(SMSG_SET_FLAT_SPELL_MODIFIER, spellFlatID, op, int32(val), 0);
 
         return true;
     }
