@@ -1442,6 +1442,13 @@ void OpcodeTable::Initialize()
     /*0x51F*/ DEFINE_HANDLER(TC9_CMSG_PREPARE_FOR_REDIRECT,                                         STATUS_AUTHED,     PROCESS_THREADUNSAFE,   &WorldSession::HandleTC9PrepareForRedirect);
     /*0x520*/ DEFINE_SERVER_OPCODE_HANDLER(TC9_SMSG_READY_FOR_REDIRECT, STATUS_NEVER);
 
+    // Ascension (CoA): opcodene Extensions.dll sender over 3.3.5a-området, ellers koblet ut som ugyldige.
+    // STATUS_AUTHED slik at moduler ser dem i CanPacketReceive både i karakterlisten og i verden.
+    for (uint32 i = FIRST_EXTENSION_MSG_TYPE; i < NUM_OPCODE_HANDLERS; ++i)
+        if (!_internalTableClient[i])
+            ValidateAndSetClientOpcode<decltype(&WorldSession::HandleExtensionOpcode), &WorldSession::HandleExtensionOpcode>(
+                static_cast<OpcodeClient>(i), "CMSG_ASCENSION_EXTENSION", STATUS_AUTHED, PROCESS_THREADUNSAFE);
+
 #undef DEFINE_HANDLER
 #undef DEFINE_SERVER_OPCODE_HANDLER
 }

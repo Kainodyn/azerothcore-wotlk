@@ -1340,7 +1340,10 @@ enum Opcodes : uint16
     SMSG_MULTIPLE_MOVES                             = 0x51E, // uncompressed version of SMSG_COMPRESSED_MOVES
     TC9_CMSG_PREPARE_FOR_REDIRECT                   = 0x51F,
     TC9_SMSG_READY_FOR_REDIRECT                     = 0x520,
-    NUM_MSG_TYPES                                   = 0x521
+    // Ascension (CoA): klientens Extensions.dll bruker opcodes over 0x520 (CoA-kjernen går til 0x700). De
+    // tas imot uten frakobling (se OpcodeTable::Initialize), og moduler kan behandle dem i CanPacketReceive.
+    FIRST_EXTENSION_MSG_TYPE                        = 0x521,
+    NUM_MSG_TYPES                                   = 0x700
 };
 
 enum OpcodeMisc : uint16

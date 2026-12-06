@@ -940,6 +940,12 @@ std::string const* WorldSession::GetModuleString(std::string module, uint32 id) 
     return sObjectMgr->GetModuleString(module, id, GetSessionDbLocaleIndex());
 }
 
+void WorldSession::HandleExtensionOpcode(WorldPacket& packet)
+{
+    LOG_DEBUG("network.opcode", "Received Ascension extension opcode 0x{:04X} ({} bytes) from {}",
+        packet.GetOpcode(), packet.size(), GetPlayerInfo());
+}
+
 void WorldSession::Handle_NULL(WorldPacket& null)
 {
     LOG_ERROR("network.opcode", "Received unhandled opcode {} from {}",
