@@ -25,6 +25,7 @@
 #include "DatabaseEnv.h"
 #include "IPLocation.h"
 #include "Log.h"
+#include "RealmCard.h"
 #include "RealmList.h"
 #include "SecretMgr.h"
 #include "StringConvert.h"
@@ -759,6 +760,7 @@ void AuthSession::RealmListCallback(PreparedQueryResult result)
     ByteBuffer pkt;
 
     std::size_t RealmListSize = 0;
+    std::vector<std::pair<uint32, std::string>> listedRealms; // Ascension (CoA): realm-kort
     for (auto const& [realmHandle, realm] : sRealmList->GetRealms())
     {
         // don't work with realms which not compatible with the client
@@ -812,7 +814,36 @@ void AuthSession::RealmListCallback(PreparedQueryResult result)
             pkt << uint16(buildInfo->Build);
         }
 
+        listedRealms.emplace_back(realm.Id.Realm, realm.Name);
         ++RealmListSize;
+    }
+
+    // Ascension (CoA): Ascensions realmliste lager kortene sine fra ekstra oppføringer i siste kategori og skjuler
+    // en realm uten kort. Fra CoA (Conquest-of-AzerothCore/azerothcore-wotlk-coa, AuthSession.cpp).
+    if (_expversion & POST_BC_EXP_FLAG && sConfigMgr->GetOption<bool>("RealmCards.Enable", true))
+    {
+        RealmCardStyle const style{ sConfigMgr->GetOption<uint32>("RealmCards.Expansion", 2),
+            sConfigMgr->GetOption<uint32>("RealmCards.GameMode", 11),
+            sConfigMgr->GetOption<std::string>("RealmCards.Image", "Default"), 0 };
+        uint8 const category = uint8(sConfigMgr->GetOption<uint32>("RealmCards.Category", 41));
+        for (std::size_t order = 0; order < listedRealms.size(); ++order)
+        {
+            std::string const realmKey = "RealmCards.Realm." + std::to_string(listedRealms[order].first);
+            RealmCardStyle realmStyle = style;
+            realmStyle.GameMode = sConfigMgr->GetOption<uint32>(realmKey + ".GameMode", style.GameMode, false);
+            realmStyle.Image = sConfigMgr->GetOption<std::string>(realmKey + ".Image", style.Image, false);
+            realmStyle.DescriptionSpell = sConfigMgr->GetOption<uint32>(realmKey + ".DescriptionSpell", 0, false);
+            pkt << uint8(REALM_TYPE_NORMAL);
+            pkt << uint8(0);
+            pkt << uint8(REALM_FLAG_OFFLINE);
+            pkt << BuildRealmCardName(listedRealms[order].second, realmStyle, GetRealmCardSlot(order));
+            pkt << "0.0.0.0:0";
+            pkt << float(0);
+            pkt << uint8(0);
+            pkt << category;
+            pkt << uint8(0);
+            ++RealmListSize;
+        }
     }
 
     if (_expversion & POST_BC_EXP_FLAG)                     // 2.x and 3.x clients
