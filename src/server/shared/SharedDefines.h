@@ -132,7 +132,7 @@ enum Classes
     CLASS_SHAMAN        = 7, // TITLE Shaman
     CLASS_MAGE          = 8, // TITLE Mage
     CLASS_WARLOCK       = 9, // TITLE Warlock
-    //CLASS_UNK           = 10,
+    CLASS_HERO          = 10, // TITLE Hero
     CLASS_DRUID         = 11 // TITLE Druid
 };
 
@@ -143,7 +143,27 @@ enum Classes
     ((1<<(CLASS_WARRIOR-1))|(1<<(CLASS_PALADIN-1))|(1<<(CLASS_HUNTER-1))| \
     (1<<(CLASS_ROGUE-1))  |(1<<(CLASS_PRIEST-1)) |(1<<(CLASS_SHAMAN-1))| \
     (1<<(CLASS_MAGE-1))   |(1<<(CLASS_WARLOCK-1))|(1<<(CLASS_DRUID-1)) | \
-    (1<<(CLASS_DEATH_KNIGHT-1)))
+    (1<<(CLASS_DEATH_KNIGHT-1))|(1<<(CLASS_HERO-1)))
+
+// Ascension's classless Hero (CoA, GPL v2) has no stats of its own in the hard-coded WotLK class tables
+// (dodge, parry, miss caps and level-up stats); it uses the Druid entries, as in CoA.
+constexpr Classes GetLegacyClassForCustomClass(Classes playerClass)
+{
+    return playerClass == CLASS_HERO ? CLASS_DRUID : playerClass;
+}
+
+// Heroes fire bows, guns and crossbows without ammo, as in CoA.
+constexpr bool UsesProjectileAmmo(uint8 classId)
+{
+    return classId != CLASS_HERO;
+}
+
+// Item and quest class masks predate Hero: a mask naming every WotLK class means every class.
+constexpr uint32 ExpandLegacyClassMask(uint32 classMask)
+{
+    constexpr uint32 wotlkPlayableMask = 0x5FFu;
+    return (classMask & wotlkPlayableMask) == wotlkPlayableMask ? classMask | (1u << (CLASS_HERO - 1)) : classMask;
+}
 
 // valid classes for creature_template.unit_class
 #define CLASSMASK_ALL_CREATURES ((1<<(CLASS_WARRIOR-1)) | (1<<(CLASS_PALADIN-1)) | (1<<(CLASS_ROGUE-1)) | (1<<(CLASS_MAGE-1)))

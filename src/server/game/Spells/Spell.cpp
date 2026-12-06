@@ -5137,9 +5137,9 @@ void Spell::WriteAmmoToPacket(WorldPacket* data)
                         ammoInventoryType = pProto->InventoryType;
                     }
                 }
-                else if (unitCaster->HasAura(46699))      // Requires No Ammo
+                else if (unitCaster->HasAura(46699) || !UsesProjectileAmmo(unitCaster->getClass()))      // Requires No Ammo
                 {
-                    ammoDisplayID = 5996;                   // normal arrow
+                    ammoDisplayID = pItem->GetTemplate()->SubClass == ITEM_SUBCLASS_WEAPON_GUN ? 5998 : 5996; // normal bullet or arrow
                     ammoInventoryType = INVTYPE_AMMO;
                 }
             }
@@ -5587,6 +5587,10 @@ void Spell::TakeAmmo()
 {
     Unit* unitCaster = m_caster->ToUnit();
     if (!unitCaster)
+        return;
+
+    // Heroes neither need nor use up ammo or thrown stacks (CoA).
+    if (unitCaster->IsPlayer() && !UsesProjectileAmmo(unitCaster->getClass()))
         return;
 
     if (m_attackType == RANGED_ATTACK && unitCaster->IsPlayer() && !m_spellInfo->HasAttribute(SPELL_ATTR6_DO_NOT_CONSUME_RESOURCES))
@@ -8058,6 +8062,10 @@ SpellCastResult Spell::CheckItems(uint32* param1, uint32* param2)
                     Item* pItem = unitCaster->ToPlayer()->GetWeaponForAttack(m_attackType);
                     if (!pItem || pItem->IsBroken())
                         return SPELL_FAILED_EQUIPPED_ITEM;
+
+                    // Heroes neither need nor use up ammo or thrown stacks (CoA).
+                    if (!UsesProjectileAmmo(unitCaster->getClass()))
+                        break;
 
                     switch (pItem->GetTemplate()->SubClass)
                     {
