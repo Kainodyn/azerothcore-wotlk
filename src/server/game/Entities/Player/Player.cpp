@@ -10149,12 +10149,25 @@ template AC_GAME_API void Player::ApplySpellMod(uint32 spellId, SpellModOp op, f
 
 void Player::AddSpellMod(SpellModifier* mod, bool apply)
 {
+    if (!mod)
+        return;
+
+    // Ascension (CoA): DBC-ene kan ha modifikatortyper utenfor tabellen; aldri indekser utenfor m_spellMods
+    if (uint32(mod->op) >= MAX_SPELLMOD)
+    {
+        if (apply)
+            LOG_ERROR("spells.aura", "Spell {} uses unsupported modifier operation {}", mod->spellId, uint32(mod->op));
+        else if (!mod->ownerAura)
+            delete mod;
+        return;
+    }
+
     LOG_DEBUG("spells.aura", "Player::AddSpellMod {}", mod->spellId);
     uint16 Opcode = (mod->type == SPELLMOD_FLAT) ? SMSG_SET_FLAT_SPELL_MODIFIER : SMSG_SET_PCT_SPELL_MODIFIER;
 
     int i = 0;
     flag96 _mask = 0;
-    for (int eff = 0; eff < 96; ++eff)
+    for (int eff = 0; eff < 96 && uint32(mod->op) < MAX_CLIENT_SPELLMOD; ++eff)
     {
         if (eff != 0 && eff % 32 == 0)
             _mask[i++] = 0;

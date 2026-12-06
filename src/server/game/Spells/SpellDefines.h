@@ -111,10 +111,27 @@ enum SpellModOp
     SPELLMOD_VALUE_MULTIPLIER       = 27,
     SPELLMOD_RESIST_DISPEL_CHANCE   = 28,
     SPELLMOD_CRIT_DAMAGE_BONUS_2    = 29, //one not used spell
-    SPELLMOD_SPELL_COST_REFUND_ON_FAIL = 30
+    SPELLMOD_SPELL_COST_REFUND_ON_FAIL = 30,
+    // Ascension (CoA): typene fra 31 brukes av CoA-spellene. Fra 32 kjenner ikke 3.3.5a-klienten dem.
+    SPELLMOD_MAX_AURA_STACKS        = 31,
+    SPELLMOD_AP_COEFFICIENT         = 32,
+    // spellmod 33
+    SPELLMOD_MAX_TARGETS            = 34,
+    SPELLMOD_SCHOOL_OVERRIDE        = 35,
+    SPELLMOD_DAMAGE_VS_PLAYERS      = 36,
+    SPELLMOD_CRIT_HEALING_BONUS     = 37,
+    SPELLMOD_DAMAGE_VS_CREATURES    = 38,
+    SPELLMOD_AP_DOT_COEFFICIENT     = 39,
+    SPELLMOD_SP_DOT_COEFFICIENT     = 40,
+    SPELLMOD_SP_COEFFICIENT         = 41,
+    SPELLMOD_AP_COEFFICIENT_2       = 42,
+    // spellmod 43, 44
+    SPELLMOD_AP_DOT_COEFFICIENT_2   = 45,
+    SPELLMOD_JUMP_DISTANCE          = 46
 };
 
-#define MAX_SPELLMOD 32
+#define MAX_SPELLMOD 47
+#define MAX_CLIENT_SPELLMOD 32 // typene 3.3.5a-klienten tar imot
 
 enum SpellValueMod
 {

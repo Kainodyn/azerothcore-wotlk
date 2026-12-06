@@ -743,6 +743,13 @@ void AuraEffect::CalculateSpellMod()
     {
         case SPELL_AURA_ADD_FLAT_MODIFIER:
         case SPELL_AURA_ADD_PCT_MODIFIER:
+            // Ascension (CoA): spellene kan ha MiscValue utenfor SpellModOp; Player::AddSpellMod indekserer på den
+            if (GetMiscValue() < 0 || GetMiscValue() >= MAX_SPELLMOD)
+            {
+                LOG_DEBUG("spells.aura", "AuraEffect::CalculateSpellMod: spell {} effect {} has out-of-range SpellModOp {}, ignored",
+                    GetId(), uint32(GetEffIndex()), GetMiscValue());
+                break;
+            }
             if (!m_spellmod)
             {
                 m_spellmod = new SpellModifier(GetBase());
