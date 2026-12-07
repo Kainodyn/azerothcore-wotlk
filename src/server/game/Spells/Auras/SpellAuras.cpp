@@ -1379,6 +1379,11 @@ void Aura::HandleAuraSpecificMods(AuraApplication const* aurApp, Unit* caster, b
     // mods at aura apply
     if (apply)
     {
+        // Heroic Fury (remove Intercept cooldown). Ascension moved the spell to SPELLFAMILY_WARRIOR, so the check
+        // cannot live under SPELLFAMILY_GENERIC (as in CoA SpellAuras.cpp).
+        if (GetId() == 60970 && target->IsPlayer())
+            target->ToPlayer()->GetSpellHistory()->ResetCooldown(20252, true);
+
         switch (GetSpellInfo()->SpellFamilyName)
         {
             case SPELLFAMILY_GENERIC:
@@ -1395,10 +1400,6 @@ void Aura::HandleAuraSpecificMods(AuraApplication const* aurApp, Unit* caster, b
                     case 50836: //Petrifying Grip, becomes stoned
                         if (GetStackAmount() >= 5 && !target->HasAura(50812))
                             target->CastSpell(target, 50812, true);
-                        break;
-                    case 60970: // Heroic Fury (remove Intercept cooldown)
-                        if (target->IsPlayer())
-                            target->ToPlayer()->GetSpellHistory()->ResetCooldown(20252, true);
                         break;
                 }
                 break;
