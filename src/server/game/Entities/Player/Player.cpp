@@ -16490,3 +16490,125 @@ void Player::SendSystemMessage(std::string_view msg, bool escapeCharacters)
 {
     ChatHandler(GetSession()).SendSysMessage(msg, escapeCharacters);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Port from CoA src/server/game/Entities/Player/Player.cpp: cooldown and temporary spell replacement API.
+// CoA keeps cooldowns in Player::m_spellCooldowns; here they are thin wrappers over SpellHistory.
+// ---------------------------------------------------------------------------------------------------------------
+
+void Player::ModifySpellCooldown(uint32 spellId, int32 cooldown)
+{
+    GetSpellHistory()->ModifyCooldown(spellId, cooldown);
+}
+
+uint32 Player::GetSpellCooldownDelay(uint32 spellId) const
+{
+    return GetSpellHistory()->GetRemainingCooldown(spellId);
+}
+
+SpellCooldowns Player::GetSpellCooldownMap() const
+{
+    SpellCooldowns result;
+    SpellHistory::Clock::time_point const now = GameTime::GetSystemTime();
+    uint32 const gameNow = uint32(GameTime::GetGameTimeMS().count());
+    for (auto const& [spellId, entry] : GetSpellHistory()->GetSpellCooldowns())
+    {
+        if (entry.CooldownEnd <= now)
+            continue;
+
+        SpellCooldown cooldown;
+        cooldown.end = gameNow + uint32(std::chrono::duration_cast<std::chrono::milliseconds>(entry.CooldownEnd - now).count());
+        cooldown.category = uint16(entry.CategoryId);
+        cooldown.itemid = entry.ItemId;
+        result[spellId] = cooldown;
+    }
+    return result;
+}
+
+void Player::RemoveCategoryCooldown(uint32 cat)
+{
+    GetSpellHistory()->ResetCooldowns([cat](SpellHistory::CooldownStorageType::iterator itr)
+    {
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(itr->first);
+        return spellInfo && spellInfo->GetCategory() == cat;
+    }, true);
+}
+
+void Player::RemoveAllSpellCooldown()
+{
+    GetSpellHistory()->ResetAllCooldowns();
+}
+
+bool GlobalCooldownMgr::HasGlobalCooldown(SpellInfo const* spellInfo) const
+{
+    return _owner && spellInfo && _owner->GetSpellHistory()->HasGlobalCooldown(spellInfo);
+}
+
+uint32 GlobalCooldownMgr::GetGlobalCooldown(SpellInfo const* spellInfo) const
+{
+    return _owner && spellInfo ? _owner->GetSpellHistory()->GetRemainingGlobalCooldown(spellInfo) : 0;
+}
+
+uint32 GlobalCooldownMgr::AddGlobalCooldown(SpellInfo const* spellInfo, uint32 gcd)
+{
+    if (_owner && spellInfo)
+        _owner->GetSpellHistory()->AddGlobalCooldown(spellInfo, gcd);
+    return 0;
+}
+
+void GlobalCooldownMgr::CancelGlobalCooldown(SpellInfo const* spellInfo, uint32 /*generation*/)
+{
+    if (_owner && spellInfo)
+        _owner->GetSpellHistory()->CancelGlobalCooldown(spellInfo);
+}
+
+void Player::SetTemporarySpellReplacement(uint32 original, uint32 replacement, bool redirect)
+{
+    auto itr = m_temporarySpellReplacements.find(original);
+    uint32 previous = itr == m_temporarySpellReplacements.end() ? original : itr->second;
+    if (!replacement)
+    {
+        m_temporarySpellReplacements.erase(original);
+        m_temporarySpellReplacementKeepsCast.erase(original);
+        replacement = original;
+    }
+    else
+    {
+        if (!HasActiveSpell(original) || !HasActiveSpell(replacement))
+            return;
+        m_temporarySpellReplacements[original] = replacement;
+        m_temporarySpellReplacementOrigins[replacement] = original;
+        if (redirect)
+            m_temporarySpellReplacementKeepsCast.erase(original);
+        else
+            m_temporarySpellReplacementKeepsCast[original] = 1;
+    }
+    if (previous != replacement && IsInWorld() && HasActiveSpell(original))
+    {
+        sScriptMgr->OnPlayerTemporarySpellReplacementNotice(this, previous, replacement, false);
+        WorldPacket packet(SMSG_SUPERCEDED_SPELL, 8);
+        packet << previous << replacement;
+        GetSession()->SendPacket(&packet);
+        sScriptMgr->OnPlayerTemporarySpellReplacementNotice(this, previous, replacement, true);
+    }
+}
+
+uint32 Player::GetTemporarySpellReplacement(uint32 original) const
+{
+    auto itr = m_temporarySpellReplacements.find(original);
+    return itr != m_temporarySpellReplacements.end() && HasActiveSpell(original) && HasActiveSpell(itr->second) ?
+        itr->second : original;
+}
+
+uint32 Player::GetCastReplacement(uint32 original) const
+{
+    if (m_temporarySpellReplacementKeepsCast.count(original))
+        return original;
+    return GetTemporarySpellReplacement(original);
+}
+
+bool Player::IsTemporarySpellReplacementStandIn(uint32 spellId) const
+{
+    auto const origin = m_temporarySpellReplacementOrigins.find(spellId);
+    return origin != m_temporarySpellReplacementOrigins.end() && origin->second != spellId;
+}

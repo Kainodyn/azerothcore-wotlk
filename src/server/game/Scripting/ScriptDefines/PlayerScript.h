@@ -236,6 +236,7 @@ enum PlayerHook
     PLAYERHOOK_ON_BEFORE_RECEIVE_SPELL_LIST_FROM_TRAINER,
     PLAYERHOOK_ON_GET_TRAINER_SPELL_STATE,
     PLAYERHOOK_ON_AFTER_TRAIN_SPELL,
+    PLAYERHOOK_ON_TEMPORARY_SPELL_REPLACEMENT_NOTICE, // Port from CoA
     PLAYERHOOK_END
 };
 
@@ -380,6 +381,11 @@ public:
 
     // Called when a player is about to be saved.
     virtual void OnPlayerSave(Player* /*player*/) { }
+
+    // Called just before (sent false) and just after (sent true) SMSG_SUPERCEDED_SPELL tells the client a temporary
+    // spell replacement started or ended. Port from CoA PlayerScript.h
+    virtual void OnPlayerTemporarySpellReplacementNotice(Player* /*player*/, uint32 /*previous*/,
+        uint32 /*replacement*/, bool /*sent*/) { }
 
     // Called when a player is bound to an instance
     virtual void OnPlayerBindToInstance(Player* /*player*/, Difficulty /*difficulty*/, uint32 /*mapId*/, bool /*permanent*/) { }

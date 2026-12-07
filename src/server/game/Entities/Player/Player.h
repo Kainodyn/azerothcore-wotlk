@@ -192,6 +192,29 @@ struct SpellModifier
 
 typedef std::unordered_map<uint32, PlayerTalent*> PlayerTalentMap;
 typedef std::unordered_map<uint32, PlayerSpell*> PlayerSpellMap;
+
+// Port from CoA (Player.h / CharmInfo.h) compatibility layer: CoA keeps cooldowns in a Player-owned map and global
+// cooldowns in a GlobalCooldownMgr. This core uses SpellHistory, so these are thin value-type views over it.
+struct SpellCooldown
+{
+    uint32 end = 0;             // game-time (ms) when the cooldown ends, as GameTime::GetGameTimeMS() + remaining
+    uint16 category = 0;
+    uint32 itemid = 0;
+    uint32 maxduration = 0;
+};
+typedef std::map<uint32, SpellCooldown> SpellCooldowns;
+
+class GlobalCooldownMgr
+{
+public:
+    explicit GlobalCooldownMgr(Unit* owner) : _owner(owner) { }
+    [[nodiscard]] bool HasGlobalCooldown(SpellInfo const* spellInfo) const;
+    [[nodiscard]] uint32 GetGlobalCooldown(SpellInfo const* spellInfo) const;
+    uint32 AddGlobalCooldown(SpellInfo const* spellInfo, uint32 gcd);
+    void CancelGlobalCooldown(SpellInfo const* spellInfo, uint32 /*generation*/ = 0);
+private:
+    Unit* _owner;
+};
 typedef std::unordered_set<SpellModifier*> SpellModContainer;
 
 typedef GuidList WhisperListContainer;
@@ -1815,6 +1838,22 @@ public:
     void SendClearCooldown(uint32 spell_id, Unit* target);
 
     void RemoveArenaSpellCooldowns(bool removeActivePetCooldowns = false);
+
+    // Port from CoA Player.h: wrappers over SpellHistory with CoA's names
+    void ModifySpellCooldown(uint32 spellId, int32 cooldown);
+    [[nodiscard]] uint32 GetSpellCooldownDelay(uint32 spellId) const;
+    [[nodiscard]] SpellCooldowns GetSpellCooldownMap() const;
+    GlobalCooldownMgr GetGlobalCooldownMgr() { return GlobalCooldownMgr(this); }
+    void RemoveCategoryCooldown(uint32 cat);
+    void RemoveAllSpellCooldown();
+
+    // Port from CoA Player.h: transient action replacements; never written to character spell ownership.
+    void SetTemporarySpellReplacement(uint32 original, uint32 replacement, bool redirect = true);
+    [[nodiscard]] uint32 GetTemporarySpellReplacement(uint32 original) const;
+    // Replacement the server casts in place of a client request. Aliases published with `redirect = false`
+    // keep the client-side swap but leave a request for the original spell alone.
+    [[nodiscard]] uint32 GetCastReplacement(uint32 original) const;
+    [[nodiscard]] bool IsTemporarySpellReplacementStandIn(uint32 spellId) const;
     uint32 GetLastPotionId() { return m_lastPotionId; }
     void SetLastPotionId(uint32 item_id) { m_lastPotionId = item_id; }
     void UpdatePotionCooldown(Spell* spell = nullptr);
@@ -2851,6 +2890,9 @@ protected:
 
     PlayerMails m_mail;
     PlayerSpellMap m_spells;
+    std::map<uint32, uint32> m_temporarySpellReplacements;      // Port from CoA
+    std::map<uint32, uint32> m_temporarySpellReplacementOrigins;
+    std::map<uint32, uint8> m_temporarySpellReplacementKeepsCast; // aliases whose cast stays the original
     PlayerTalentMap m_talents;
     uint32 m_lastPotionId;                              // last used health/mana potion in combat, that block next potion use
 

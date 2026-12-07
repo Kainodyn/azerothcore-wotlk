@@ -417,6 +417,19 @@ void WorldSession::HandleCastSpellOpcode(WorldPacket& recvPacket)
         return;
     }
 
+    // Port from CoA SpellHandler.cpp: a temporary replacement is cast in place of the requested spell
+    if (mover == _player)
+    {
+        uint32 replacement = _player->GetCastReplacement(spellId);
+        if (replacement != spellId)
+        {
+            spellInfo = sSpellMgr->GetSpellInfo(replacement);
+            if (!spellInfo)
+                return;
+            spellId = replacement;
+        }
+    }
+
     // fail if we are cancelling pending request
     if (!_player->SpellQueue.empty())
     {

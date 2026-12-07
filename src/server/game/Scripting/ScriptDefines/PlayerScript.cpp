@@ -257,6 +257,14 @@ void ScriptMgr::OnPlayerCreate(Player* player)
     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_CREATE, script->OnPlayerCreate(player));
 }
 
+// Port from CoA src/server/game/Scripting/ScriptDefines/PlayerScript.cpp
+void ScriptMgr::OnPlayerTemporarySpellReplacementNotice(Player* player, uint32 previous, uint32 replacement,
+    bool sent)
+{
+    CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_TEMPORARY_SPELL_REPLACEMENT_NOTICE,
+        script->OnPlayerTemporarySpellReplacementNotice(player, previous, replacement, sent));
+}
+
 void ScriptMgr::OnPlayerSave(Player* player)
 {
     CALL_ENABLED_HOOKS(PlayerScript, PLAYERHOOK_ON_SAVE, script->OnPlayerSave(player));
