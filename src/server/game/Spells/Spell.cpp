@@ -2706,6 +2706,9 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
     Unit* caster = m_originalCaster ? m_originalCaster : m_caster->ToUnit();
 
     SpellMissInfo missInfo = target->missCondition;
+    // Port from CoA Spell.cpp: values reported to OnSpellHitResult
+    SpellMissInfo scriptMissInfo = missInfo;
+    uint32 scriptDamageResult = 0;
 
     // Need init unitTarget by default unit (can changed in code on reflect)
     // Or on missInfo != SPELL_MISS_NONE unitTarget undefined (but need in trigger subsystem)
@@ -2774,6 +2777,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
         m_reflectionTargetPosition = Position();
         if (missInfo2 != SPELL_MISS_NONE)
         {
+            scriptMissInfo = missInfo2;
             if (missInfo2 != SPELL_MISS_MISS)
                 m_caster->SendSpellMiss(spellHitTarget, m_spellInfo->Id, missInfo2);
             m_damage = 0;
@@ -2917,6 +2921,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
             if (unitTarget->IsImmunedToDamage(caster, m_spellInfo))
             {
                 m_damage = 0;
+                scriptMissInfo = SPELL_MISS_IMMUNE;
 
                 // no packet found in sniffs
             }
@@ -2980,7 +2985,7 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
 
                 procVictim |= PROC_FLAG_TAKEN_DAMAGE;
 
-                caster->DealSpellDamage(&damageInfo, true, this);
+                caster->DealSpellDamage(&damageInfo, true, this, &scriptDamageResult);
 
                 // do procs after damage, eg healing effects
                 // no need to check if target is alive, done in procdamageandspell
@@ -3113,6 +3118,12 @@ void Spell::DoAllEffectOnTarget(TargetInfo* target)
 
         CallScriptAfterHitHandlers();
     }
+
+    // Port from CoA src/server/game/Spells/Spell.cpp
+    sScriptMgr->OnSpellHitResult(this, spellHitTarget ? spellHitTarget : effectUnit,
+        uint8(scriptMissInfo == SPELL_MISS_NONE ? missInfo : scriptMissInfo), scriptDamageResult,
+        m_healing > 0 ? uint32(m_healing) : 0,
+        target->crit || GetSpellValue()->ForcedCritResult);
 }
 
 SpellMissInfo Spell::DoSpellHitOnUnit(Unit* unit, uint32 effectMask, bool scaleAura)
@@ -4118,6 +4129,8 @@ void Spell::_cast(bool skipCheck)
         modOwner->SetSpellModTakingSpell(this, true);
 
     PrepareScriptHitHandlers();
+
+    sScriptMgr->OnSpellBeforeEffects(this, m_caster->ToUnit(), m_spellInfo); // Port from CoA Spell.cpp
 
     HandleLaunchPhase();
 
@@ -5973,6 +5986,8 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
             checkForm = false;
             break;
         }
+        if (checkForm && sScriptMgr->CanIgnoreShapeshift(this)) // Port from CoA Spell.cpp
+            checkForm = false;
         if (checkForm)
         {
             // Cannot be used in this stance/form
@@ -8848,9 +8863,11 @@ void Spell::DoAllEffectOnLaunchTarget(TargetInfo& targetInfo, float* multiplier)
     if (caster)
     {
         float critChance = caster->SpellDoneCritChance(unit, m_spellInfo, m_spellSchoolMask, m_attackType, false);
+        sScriptMgr->OnSpellCritChance(this, unit, critChance); // Port from CoA Spell.cpp
         critChance = unit->SpellTakenCritChance(caster, m_spellInfo, m_spellSchoolMask, critChance, m_attackType, false);
         targetInfo.crit = roll_chance_f(std::max(0.0f, critChance));
     }
+    sScriptMgr->OnSpellCalculatedTarget(this, unit, targetInfo); // Port from CoA Spell.cpp
 }
 
 SpellCastResult Spell::CanOpenLock(uint32 effIndex, uint32 lockId, SkillType& skillId, int32& reqSkillValue, int32& skillValue)
@@ -9392,6 +9409,9 @@ void Spell::TriggerGlobalCooldown()
         else if (gcd > MAX_GCD)
             gcd = MAX_GCD;
     }
+
+    sScriptMgr->OnSpellGlobalCooldown(this, gcd); // Port from CoA Spell.cpp
+    gcd = std::max(gcd, 0);
 
     // Only players or controlled units have global cooldown
     if (unitCaster->GetCharmInfo() || unitCaster->IsPlayer())

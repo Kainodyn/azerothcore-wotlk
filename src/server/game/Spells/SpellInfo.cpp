@@ -452,6 +452,8 @@ int32 SpellEffectInfo::CalcValue(WorldObject const* caster, int32 const* bp, Uni
     // random damage
     if (casterUnit)
     {
+        sScriptMgr->ModifySpellEffectBaseValue(casterUnit, _spellInfo, EffectIndex, value); // Port from CoA SpellInfo.cpp
+
         // bonus amount from combo points
         if (uint8 comboPoints = casterUnit->GetComboPoints())
         {
@@ -1403,7 +1405,9 @@ bool SpellInfo::IsAffectedBySpellMod(SpellModifier const* mod) const
     if (!sScriptMgr->OnIsAffectedBySpellModCheck(affectSpell, this, mod))
         return true;
 
-    return IsAffected(affectSpell->SpellFamilyName, mod->mask);
+    bool affected = IsAffected(affectSpell->SpellFamilyName, mod->mask);
+    sScriptMgr->OnSpellModFamilyMask(affectSpell, this, mod, affected); // Port from CoA SpellInfo.cpp
+    return affected;
 }
 
 bool SpellInfo::CanPierceImmuneAura(SpellInfo const* auraSpellInfo) const

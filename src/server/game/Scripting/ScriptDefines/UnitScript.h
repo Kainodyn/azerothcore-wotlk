@@ -44,6 +44,12 @@ enum UnitHook
     UNITHOOK_ON_UNIT_EXIT_COMBAT,
     UNITHOOK_ON_UNIT_DEATH,
     UNITHOOK_ON_UNIT_SET_SHAPESHIFT_FORM,
+    // Port from CoA src/server/game/Scripting/ScriptDefines/UnitScript.h
+    UNITHOOK_ON_BLOCK,
+    UNITHOOK_ON_PERIODIC_DAMAGE_RESULT,
+    UNITHOOK_ON_AFTER_AURA_EFFECT_CALCULATE_AMOUNT,
+    UNITHOOK_MODIFY_SPELL_EFFECT_BASE_VALUE,
+    UNITHOOK_ON_HEALTH_CHANGED,
     UNITHOOK_END
 };
 
@@ -110,6 +116,26 @@ public:
     virtual void OnUnitExitCombat(Unit* /*unit*/) { }
     virtual void OnUnitDeath(Unit* /*unit*/, Unit* /*killer*/) { }
     virtual void OnUnitSetShapeshiftForm(Unit* /*unit*/, uint8 /*form*/) { }
+
+    // Port from CoA src/server/game/Scripting/ScriptDefines/UnitScript.h
+
+    // Runs after spell-specific calculations and before applying aura stacks.
+    virtual void OnAfterAuraEffectCalculateAmount(AuraEffect const* /*effect*/, Unit* /*caster*/,
+        int32& /*amount*/) { }
+
+    // Called after a unit blocks a melee or ranged attack
+    virtual void OnBlock(Unit* /*victim*/, Unit* /*attacker*/) { }
+
+    // Called after a harmful periodic tick resolves mitigation and damage.
+    // Unlike ModifyPeriodicDamageAurasTick, this never observes healing.
+    virtual void OnPeriodicDamageResult(Unit* /*target*/, Unit* /*attacker*/, uint32 /*damage*/, SpellInfo const* /*spellInfo*/) { }
+
+    // Adjust the rolled, level-adjusted base before combo-point and effect modifiers.
+    // Implementations must scope their spells and preserve finite, representable values.
+    virtual void ModifySpellEffectBaseValue(Unit const* /*caster*/, SpellInfo const* /*spellInfo*/,
+        uint8 /*effectIndex*/, float& /*value*/) { }
+
+    virtual void OnHealthChanged(Unit* /*unit*/) { }
 };
 
 #endif

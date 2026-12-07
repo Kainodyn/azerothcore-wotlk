@@ -38,6 +38,14 @@ enum AllSpellHook
     ALLSPELLHOOK_ON_CAST,
     ALLSPELLHOOK_ON_PREPARE,
     ALLSPELLHOOK_ON_IS_AURA_EXCLUSIVE_BY_SPECIFIC_WITH,
+    // Port from CoA src/server/game/Scripting/ScriptDefines/AllSpellScript.h
+    ALLSPELLHOOK_ON_BEFORE_EFFECTS,
+    ALLSPELLHOOK_ON_CALCULATED_TARGET,
+    ALLSPELLHOOK_ON_HIT_RESULT,
+    ALLSPELLHOOK_ON_SUCCESSFUL_INTERRUPT,
+    ALLSPELLHOOK_ON_CRIT_CHANCE,
+    ALLSPELLHOOK_CAN_IGNORE_SHAPESHIFT,
+    ALLSPELLHOOK_ON_GLOBAL_COOLDOWN,
     ALLSPELLHOOK_END
 };
 
@@ -106,6 +114,33 @@ public:
     virtual void OnSpellCast(Spell* /*spell*/, Unit* /*caster*/, SpellInfo const* /*spellInfo*/, bool /*skipCheck*/) { }
 
     virtual void OnSpellPrepare(Spell* /*spell*/, Unit* /*caster*/, SpellInfo const* /*spellInfo*/) { }
+
+    // Port from CoA src/server/game/Scripting/ScriptDefines/AllSpellScript.h
+
+    // true lets the spell skip its shapeshift and stealth requirement (as SPELL_AURA_MOD_IGNORE_SHAPESHIFT does)
+    [[nodiscard]] virtual bool CanIgnoreShapeshift(Spell const* /*spell*/) { return false; }
+
+    // Called after cast validation and target selection, immediately before
+    // launch effects are calculated.
+    virtual void OnSpellBeforeEffects(Spell* /*spell*/, Unit* /*caster*/, SpellInfo const* /*spellInfo*/) { }
+
+    // Called after one unit target's launch damage/healing and critical result
+    // have been calculated, but before those values are applied.
+    virtual void OnSpellCalculatedTarget(Spell* /*spell*/, Unit* /*target*/, TargetInfo& /*targetInfo*/) { }
+
+    // Called after one unit target has finished hit processing. missInfo is a
+    // SpellMissInfo value; damage and healing are the final applied amounts.
+    virtual void OnSpellHitResult(Spell* /*spell*/, Unit* /*target*/, uint8 /*missInfo*/,
+        uint32 /*damage*/, uint32 /*healing*/, bool /*critical*/) { }
+
+    // Called once per target after at least one interruptible cast was
+    // actually interrupted. A landed interrupt on an idle target is not enough.
+    virtual void OnSpellSuccessfulInterrupt(Spell* /*spell*/, Unit* /*target*/) { }
+
+    // After caster critical chance, before target resistance and the single native roll.
+    virtual void OnSpellCritChance(Spell* /*spell*/, Unit* /*target*/, float& /*chance*/) { }
+
+    virtual void OnSpellGlobalCooldown(Spell* /*spell*/, int32& /*duration*/) { }
 };
 
 // Compatibility for old scripts

@@ -1671,8 +1671,13 @@ void Unit::CalculateSpellDamageTaken(SpellNonMeleeDamage* damageInfo, int32 dama
     }
 }
 
-void Unit::DealSpellDamage(SpellNonMeleeDamage* damageInfo, bool durabilityLoss, Spell const* spell /*= nullptr*/)
+void Unit::DealSpellDamage(SpellNonMeleeDamage* damageInfo, bool durabilityLoss, Spell const* spell /*= nullptr*/,
+                           uint32* scriptDamageResult /*= nullptr*/)
 {
+    // Port from CoA src/server/game/Entities/Unit/Unit.cpp (scriptDamageResult)
+    if (scriptDamageResult)
+        *scriptDamageResult = 0;
+
     if (damageInfo == 0)
         return;
 
@@ -1693,7 +1698,9 @@ void Unit::DealSpellDamage(SpellNonMeleeDamage* damageInfo, bool durabilityLoss,
 
     // Call default DealDamage
     CleanDamage cleanDamage(damageInfo->cleanDamage, damageInfo->absorb, BASE_ATTACK, MELEE_HIT_NORMAL);
-    Unit::DealDamage(this, victim, damageInfo->damage, &cleanDamage, SPELL_DIRECT_DAMAGE, SpellSchoolMask(damageInfo->schoolMask), spellProto, durabilityLoss, false, spell);
+    uint32 damageDealt = Unit::DealDamage(this, victim, damageInfo->damage, &cleanDamage, SPELL_DIRECT_DAMAGE, SpellSchoolMask(damageInfo->schoolMask), spellProto, durabilityLoss, false, spell);
+    if (scriptDamageResult)
+        *scriptDamageResult = damageDealt;
 }
 
 // @todo for melee need create structure as in
@@ -12057,6 +12064,7 @@ void Unit::SetHealth(uint32 val)
     }
 
     float prevHealthPct = GetHealthPct();
+    uint32 const previousHealth = GetHealth(); // Port from CoA Unit.cpp
 
     SetUInt32Value(UNIT_FIELD_HEALTH, val);
 
@@ -12091,6 +12099,8 @@ void Unit::SetHealth(uint32 val)
                 }
         }
     }
+    if (previousHealth != GetHealth())
+        sScriptMgr->OnHealthChanged(this); // Port from CoA Unit.cpp
 }
 
 void Unit::SetMaxHealth(uint32 val)
@@ -12098,6 +12108,7 @@ void Unit::SetMaxHealth(uint32 val)
     if (!val)
         val = 1;
 
+    uint32 const previousMaxHealth = GetMaxHealth(); // Port from CoA Unit.cpp
     uint32 health = GetHealth();
     SetUInt32Value(UNIT_FIELD_MAXHEALTH, val);
 
@@ -12129,6 +12140,8 @@ void Unit::SetMaxHealth(uint32 val)
 
     if (val < health)
         SetHealth(val);
+    else if (previousMaxHealth != val)
+        sScriptMgr->OnHealthChanged(this); // Port from CoA Unit.cpp
 }
 
 void Unit::SetPower(Powers power, uint32 val, bool withPowerUpdate /*= true*/, bool fromRegenerate /* = false */)
@@ -12535,6 +12548,7 @@ void Unit::ProcSkillsAndReactives(bool isVictim, Unit* target, uint32 procFlag, 
                 {
                     ModifyAuraState(AURA_STATE_DEFENSE, true);
                     StartReactiveTimer(REACTIVE_DEFENSE);
+                    sScriptMgr->OnBlock(this, target); // Port from CoA Unit.cpp
                 }
             }
             else // For attacker

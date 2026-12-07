@@ -50,6 +50,7 @@ enum GlobalHook
     GLOBALHOOK_AFTER_INSTANCE_GAME_OBJECT_CREATE,
     GLOBALHOOK_CAN_CREATE_LFG_PROPOSAL,
     GLOBALHOOK_CAN_LOOT_OTHER_FACTION_ITEM,
+    GLOBALHOOK_ON_SPELL_MOD_FAMILY_MASK, // Port from CoA
     GLOBALHOOK_END
 };
 
@@ -88,6 +89,10 @@ public:
 
     // Called when checking if an aura spell is affected by a mod
     virtual bool OnIsAffectedBySpellModCheck(SpellInfo const* /*affectSpell*/, SpellInfo const* /*checkSpell*/, SpellModifier const* /*mod*/) { return true; };
+
+    // Port from CoA src/server/game/Scripting/ScriptDefines/GlobalScript.h
+    virtual void OnSpellModFamilyMask(SpellInfo const* /*affectSpell*/, SpellInfo const* /*checkSpell*/,
+        SpellModifier const* /*mod*/, bool& /*affected*/) { }
 
     // Called when checking for spell negative healing modifiers
     virtual bool OnSpellHealingBonusTakenNegativeModifiers(Unit const* /*target*/, Unit const* /*caster*/, SpellInfo const* /*spellInfo*/, float& /*val*/) { return false; };

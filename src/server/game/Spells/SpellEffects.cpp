@@ -3987,6 +3987,7 @@ void Spell::EffectInterruptCast(SpellEffIndex effIndex)
     /// @todo: not all spells that used this effect apply cooldown at school spells
     // also exist case: apply cooldown to interrupted cast only and to all spells
     // there is no CURRENT_AUTOREPEAT_SPELL spells that can be interrupted
+    bool interrupted = false; // Port from CoA SpellEffects.cpp
     for (uint32 i = CURRENT_FIRST_NON_MELEE_SPELL; i < CURRENT_AUTOREPEAT_SPELL; ++i)
     {
         if (Spell* spell = unitTarget->GetCurrentSpell(CurrentSpellTypes(i)))
@@ -4006,9 +4007,12 @@ void Spell::EffectInterruptCast(SpellEffIndex effIndex)
                 }
                 ExecuteLogEffectInterruptCast(effIndex, unitTarget, curSpellInfo->Id);
                 unitTarget->InterruptSpell(CurrentSpellTypes(i), false);
+                interrupted = true;
             }
         }
     }
+    if (interrupted)
+        sScriptMgr->OnSpellSuccessfulInterrupt(this, unitTarget);
 }
 
 void Spell::EffectSummonObjectWild(SpellEffIndex effIndex)
