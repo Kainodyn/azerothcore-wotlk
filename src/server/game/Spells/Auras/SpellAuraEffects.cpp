@@ -2419,7 +2419,7 @@ void AuraEffect::HandleAuraModShapeshift(AuraApplication const* aurApp, uint8 mo
         // Learn spells for shapeshift form - no need to send action bars or add spells to spellbook
         // The client shows form spells from its own SpellShapeshiftForm.dbc, so no learned/removed spell packet
         // (and no chat message) is sent
-        for (uint8 i = 0; i < MAX_SHAPESHIFT_SPELLS; ++i)
+        for (uint8 i = 0; shapeInfo && i < MAX_SHAPESHIFT_SPELLS; ++i)   // ukjent form (mangler i DBC-en): ingen formspells
         {
             if (!shapeInfo->stanceSpell[i])
                 continue;

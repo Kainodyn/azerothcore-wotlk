@@ -77,6 +77,10 @@
 #include <cmath>
 #include <limits>
 
+// Ascension-aurastates utenfor stock-enumen (CoA Unit.cpp / SpellAuraDefines.h)
+constexpr AuraStateType ASCENSION_AURA_STATE_TARGET_DODGED = AuraStateType(24);
+constexpr AuraStateType ASCENSION_AURA_STATE_HEALTH_ABOVE_80_PERCENT = AuraStateType(28);
+
 // Speeds at Rate.MoveSpeed.NPC/Player = 1
 static constexpr std::array<float, MAX_MOVE_TYPE> DefaultMoveSpeed =
 {
@@ -646,6 +650,8 @@ void Unit::Update(uint32 p_time)
     ModifyAuraState(AURA_STATE_HEALTHLESS_20_PERCENT, IsAlive() ? HealthBelowPct(20) : false);
     ModifyAuraState(AURA_STATE_HEALTHLESS_35_PERCENT, IsAlive() ? HealthBelowPct(35) : false);
     ModifyAuraState(AURA_STATE_HEALTH_ABOVE_75_PERCENT, IsAlive() ? HealthAbovePct(75) : false);
+    // Ascension: mål over 80 % HP (TargetAuraState 28, Big Game Shot). CoA Unit::Update.
+    ModifyAuraState(ASCENSION_AURA_STATE_HEALTH_ABOVE_80_PERCENT, IsAlive() ? HealthAbovePct(80) : false);
 
     UpdateSplineMovement(p_time);
     GetMotionMaster()->UpdateMotion(p_time);
@@ -12687,6 +12693,12 @@ void Unit::ProcSkillsAndReactives(bool isVictim, Unit* target, uint32 procFlag, 
                         AddComboPoints(target, 1);
                         StartReactiveTimer(REACTIVE_OVERPOWER);
                     }
+                    // Ascension: «målet dodget» (CasterAuraState 24 på Overpower og Manachaser m.fl.). CoA Unit.cpp.
+                    if (IsPlayer())
+                    {
+                        ModifyAuraState(ASCENSION_AURA_STATE_TARGET_DODGED, true);
+                        StartReactiveTimer(REACTIVE_OVERPOWER);
+                    }
                 }
 
                 // Wolverine Bite
@@ -13213,6 +13225,7 @@ void Unit::UpdateReactives(uint32 p_time)
                     {
                         ClearComboPoints();
                     }
+                    ModifyAuraState(ASCENSION_AURA_STATE_TARGET_DODGED, false);
                     break;
                 case REACTIVE_WOLVERINE_BITE:
                     if (IsHunterPet())
