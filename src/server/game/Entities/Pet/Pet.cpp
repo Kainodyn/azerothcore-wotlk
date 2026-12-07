@@ -574,6 +574,7 @@ void Pet::SavePetToDB(PetSaveMode mode)
             stmt->SetData(0, ownerLowGUID);
             stmt->SetData(1, uint8(PET_SAVE_AS_CURRENT));
             stmt->SetData(2, uint8(PET_SAVE_LAST_STABLE_SLOT));
+            stmt->SetData(3, uint8(HUNTER_PET)); // CoA 2b3977f11 Pet.cpp: keep a warlock demon of the same owner
             trans->Append(stmt);
         }
         // other pets keep their rows when unsummoned, so only move them out of the current slot
@@ -1857,9 +1858,15 @@ bool Pet::learnSpell(uint32 spell_id)
 
     if (!m_loading)
     {
-        WorldPackets::Pet::PetLearnedSpell packet;
-        packet.SpellID = spell_id;
-        m_owner->SendDirectMessage(packet.Write());
+        // CoA 2b3977f11 Pet.cpp: Ascension's pet families teach their scaling and passive auras as levelup spells;
+        // announce abilities only.
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spell_id);
+        if (!spellInfo || !spellInfo->IsPassive())
+        {
+            WorldPackets::Pet::PetLearnedSpell packet;
+            packet.SpellID = spell_id;
+            m_owner->SendDirectMessage(packet.Write());
+        }
         m_owner->PetSpellInitialize();
     }
 
