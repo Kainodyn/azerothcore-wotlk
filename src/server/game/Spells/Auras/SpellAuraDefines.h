@@ -405,6 +405,17 @@ enum AuraType
     TOTAL_AURAS                                             = 367
 };
 
+// Port fra CoA SpellAuraDefines.h: spesialverdier i MiscValue/MiscValueB paa OVERRIDE_CLASS_SCRIPTS og MOD_DAMAGE_DONE_VERSUS_AURASTATE.
+enum AscensionAuraStateDamageScope
+{
+    ASCENSION_SCHOOLMASK_AURASTATE_DAMAGE    = 20008, // MiscValueB paa MOD_DAMAGE_DONE_VERSUS_AURASTATE: filtrer paa spell-skole
+    ASCENSION_IGNORE_BEHIND_REQUIREMENT      = 20009, // MiscValue paa OVERRIDE_CLASS_SCRIPTS: ignorer "maa vaere bak maalet"
+    ASCENSION_PERIODIC_HEAL_FROM_CASTER      = 20010, // MiscValue paa OVERRIDE_CLASS_SCRIPTS: DoT-bonus paa heal fra caster
+    ASCENSION_PERIODIC_HEAL_EXCEPT_CLASSMASK = 20011, // som over, men ikke for spells i effektens familiemaske
+    ASCENSION_POSITION_SCOPE_ALL             = 21020, // MiscValueB: gjelder alle maal
+    ASCENSION_POSITION_SCOPE_MONSTERS        = 21021  // MiscValueB: gjelder bare ikke-spillere
+};
+
 enum AuraObjectType
 {
     UNIT_AURA_TYPE,

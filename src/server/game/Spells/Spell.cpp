@@ -6150,7 +6150,22 @@ SpellCastResult Spell::CheckCast(bool strict, uint32* /*param1*/, uint32* /*para
         {
             // Must be behind the target
             if (m_spellInfo->HasAttribute(SPELL_ATTR0_CU_REQ_CASTER_BEHIND_TARGET) && target->HasInArc(static_cast<float>(M_PI), unitCaster))
-                return SPELL_FAILED_NOT_BEHIND;
+            {
+                // Port fra CoA Spell.cpp: aura-effekt kan oppheve bak-kravet (Ambush-varianter 284355/286309)
+                bool ignored = false;
+                if (unitCaster)
+                    for (AuraEffect const* effect : unitCaster->GetAuraEffectsByType(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS))
+                        if (effect->GetMiscValue() == ASCENSION_IGNORE_BEHIND_REQUIREMENT &&
+                            effect->IsAffectedOnSpell(m_spellInfo) &&
+                            (effect->GetMiscValueB() == ASCENSION_POSITION_SCOPE_ALL ||
+                                (effect->GetMiscValueB() == ASCENSION_POSITION_SCOPE_MONSTERS && !target->IsPlayer())))
+                        {
+                            ignored = true;
+                            break;
+                        }
+                if (!ignored)
+                    return SPELL_FAILED_NOT_BEHIND;
+            }
 
             // Target must be facing you
             if (m_spellInfo->HasAttribute(SPELL_ATTR0_CU_REQ_TARGET_FACING_CASTER) && !target->HasInArc(static_cast<float>(M_PI), unitCaster))

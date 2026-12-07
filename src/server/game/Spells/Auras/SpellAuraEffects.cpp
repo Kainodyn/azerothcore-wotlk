@@ -38,6 +38,8 @@
 #include "SpellMgr.h"
 #include "Unit.h"
 #include "Util.h"
+#include <limits>
+#include <string_view>
 #include "Vehicle.h"
 #include "WorldPacket.h"
 
@@ -400,7 +402,7 @@ pAuraEffectHandler AuraEffectHandler[TOTAL_AURAS] =
     &AuraEffect::HandleNULL,                                      //334 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //335 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //336 Ascension-aura (portes senere)
-    &AuraEffect::HandleNULL,                                      //337 Ascension-aura (portes senere)
+    &AuraEffect::HandleNoImmediateEffect,                         //337 SPELL_AURA_ASCENSION_OVERRIDE_SPELL (brukt i Player::HasActiveSpell)
     &AuraEffect::HandleNULL,                                      //338 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //339 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //340 Ascension-aura (portes senere)
@@ -417,7 +419,7 @@ pAuraEffectHandler AuraEffectHandler[TOTAL_AURAS] =
     &AuraEffect::HandleNULL,                                      //351 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //352 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //353 Ascension-aura (portes senere)
-    &AuraEffect::HandleNULL,                                      //354 Ascension-aura (portes senere)
+    &AuraEffect::HandleNoImmediateEffect,                         //354 SPELL_AURA_ASCENSION_PROC_PERCENT_EVENT (proc: HandleAscensionPercentEventProc)
     &AuraEffect::HandleNULL,                                      //355 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //356 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //357 Ascension-aura (portes senere)
@@ -1280,6 +1282,47 @@ bool AuraEffect::CheckEffectProc(AuraApplication* aurApp, ProcEventInfo& eventIn
     SpellInfo const* spellInfo = eventInfo.GetSpellInfo();
     switch (GetAuraType())
     {
+        // Port fra CoA SpellAuraEffects.cpp
+        case SPELL_AURA_ASCENSION_PROC_PERCENT_EVENT:
+            if (GetId() == 277785 || GetId() == 280375 || GetId() == 277082 || GetId() == 280220 ||
+                GetId() == 280225 || GetId() == 280365 || GetId() == 281050 || GetId() == 289261 ||
+                GetId() == 707615)
+            {
+                Unit* owner = aurApp->GetTarget();
+                Unit* actor = eventInfo.GetActor();
+                Unit* target = eventInfo.GetActionTarget();
+                DamageInfo const* damage = eventInfo.GetDamageInfo();
+                bool const incoming = GetId() == 280225 || GetId() == 281050;
+                if (!owner || !owner->IsPlayer() || !target || !damage || !damage->GetDamage() || GetAmount() <= 0 ||
+                    (incoming ? target != owner : actor != owner))
+                    return false;
+                if (GetId() == 280225)
+                    return true;
+                if (GetId() == 281050)
+                    return actor && actor != owner && owner->isInFront(actor) &&
+                        (eventInfo.GetTypeMask() & (PROC_FLAG_TAKEN_MELEE_AUTO_ATTACK |
+                            PROC_FLAG_TAKEN_SPELL_MELEE_DMG_CLASS));
+                if (GetId() == 280365 || GetId() == 707615)
+                    return target != owner;
+                if (GetId() == 289261)
+                    return target != owner && (damage->GetSchoolMask() & SPELL_SCHOOL_MASK_NORMAL);
+                if (GetId() == 280375)
+                    return (eventInfo.GetTypeMask() & PROC_FLAG_DONE_MELEE_AUTO_ATTACK) != 0;
+                if (GetId() == 280220)
+                    return (eventInfo.GetTypeMask() & PROC_FLAG_DONE_PERIODIC) != 0;
+                SpellInfo const* info = eventInfo.GetSpellInfo();
+                if (GetId() == 277082)
+                    return info && info->SpellFamilyName == SPELLFAMILY_DRUID &&
+                        info->SpellName[LOCALE_enUS] &&
+                        std::string_view(info->SpellName[LOCALE_enUS]) == "Mangle (Bear)";
+                if (!owner->ToPlayer()->GetWeaponForAttack(OFF_ATTACK, true) || !info ||
+                    info->SpellFamilyName != SPELLFAMILY_HUNTER)
+                    return false;
+                std::string_view const name = info->SpellName[LOCALE_enUS] ? info->SpellName[LOCALE_enUS] : "";
+                return name == "Raptor Strike" || name == "Mongoose Bite" || name == "Counterattack";
+            }
+            break;
+
         case SPELL_AURA_MOD_CONFUSE:
         case SPELL_AURA_MOD_FEAR:
         case SPELL_AURA_MOD_STUN:
@@ -1386,6 +1429,9 @@ void AuraEffect::HandleProc(AuraApplication* aurApp, ProcEventInfo& eventInfo)
             break;
         case SPELL_AURA_PROC_TRIGGER_SPELL_WITH_VALUE:
             HandleProcTriggerSpellWithValueAuraProc(aurApp, eventInfo);
+            break;
+        case SPELL_AURA_ASCENSION_PROC_PERCENT_EVENT:
+            HandleAscensionPercentEventProc(aurApp, eventInfo);
             break;
         case SPELL_AURA_PROC_TRIGGER_DAMAGE:
             HandleProcTriggerDamageAuraProc(aurApp, eventInfo);
@@ -7035,6 +7081,27 @@ void AuraEffect::HandleProcTriggerSpellWithValueAuraProc(AuraApplication* aurApp
     {
         LOG_DEBUG("spells.aura", "AuraEffect::HandleProcTriggerSpellWithValueAuraProc: Could not trigger spell {} from aura {} proc, because the spell does not have an entry in Spell.dbc.", triggerSpellId, GetId());
     }
+}
+
+// Port fra CoA SpellAuraEffects.cpp
+void AuraEffect::HandleAscensionPercentEventProc(AuraApplication* aurApp, ProcEventInfo& eventInfo)
+{
+    if (GetId() != 277785 && GetId() != 280375 && GetId() != 277082 && GetId() != 280220 &&
+        GetId() != 280225 && GetId() != 280365 && GetId() != 281050 && GetId() != 289261 &&
+        GetId() != 707615)
+        return;
+    Unit* owner = aurApp->GetTarget();
+    Unit* target = (GetId() == 280225 || GetId() == 280365 || GetId() == 289261) ? owner :
+        (GetId() == 281050 ? eventInfo.GetActor() : eventInfo.GetActionTarget());
+    DamageInfo const* damage = eventInfo.GetDamageInfo();
+    uint32 const trigger = GetSpellInfo()->Effects[GetEffIndex()].TriggerSpell;
+    if (!owner || !target || !damage || !damage->GetDamage() || GetAmount() <= 0 ||
+        !sSpellMgr->GetSpellInfo(trigger))
+        return;
+    int32 const amount = int32(std::min<uint64>(std::numeric_limits<int32>::max(),
+        uint64(damage->GetDamage()) * uint32(GetAmount()) / 100));
+    if (amount)
+        owner->CastCustomSpell(target, trigger, &amount, nullptr, nullptr, true, nullptr, this);
 }
 
 void AuraEffect::HandleProcTriggerDamageAuraProc(AuraApplication* aurApp, ProcEventInfo& eventInfo)

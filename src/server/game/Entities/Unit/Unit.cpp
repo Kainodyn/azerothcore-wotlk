@@ -8322,6 +8322,10 @@ float Unit::SpellPctDamageModsDone(Unit* victim, SpellInfo const* spellProto, Da
     // bonus against aurastate
     DoneTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS_AURASTATE, [victim, spellProto, damagetype, this](AuraEffect const* aurEff)
     {
+        // Port fra CoA Unit.cpp: skolefilter paa aurastate-bonus
+        if (aurEff->GetMiscValueB() == ASCENSION_SCHOOLMASK_AURASTATE_DAMAGE &&
+            !(aurEff->GetSpellInfo()->GetSchoolMask() & spellProto->GetSchoolMask()))
+            return false;
         return victim->HasAuraState(AuraStateType(aurEff->GetMiscValue())) && spellProto->ValidateAttribute6SpellDamageMods(this, aurEff, damagetype == DOT);
     });
 
@@ -9637,6 +9641,19 @@ uint32 Unit::SpellHealingBonusTaken(Unit* caster, SpellInfo const* spellProto, u
 
     if (caster)
     {
+        // Port fra CoA Unit.cpp: periodiske heals fra casteren (Reconstruction m.fl.; 760174, 283965)
+        if (damagetype == DOT)
+            TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_OVERRIDE_CLASS_SCRIPTS,
+                [caster, spellProto](AuraEffect const* effect)
+            {
+                if (effect->GetCasterGUID() != caster->GetGUID() ||
+                    !(effect->GetMiscValueB() & spellProto->GetSchoolMask()))
+                    return false;
+                if (effect->GetMiscValue() == ASCENSION_PERIODIC_HEAL_FROM_CASTER)
+                    return true;
+                return effect->GetMiscValue() == ASCENSION_PERIODIC_HEAL_EXCEPT_CLASSMASK &&
+                    !effect->IsAffectedOnSpell(spellProto);
+            });
         TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALING_RECEIVED, [caster, spellProto](AuraEffect const* aurEff)
         {
            return caster->GetGUID() == aurEff->GetCasterGUID() && aurEff->IsAffectedOnSpell(spellProto);
@@ -10111,6 +10128,10 @@ uint32 Unit::MeleeDamageBonusDone(Unit* victim, uint32 pdamage, WeaponAttackType
     // bonus against aurastate
     DoneTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_DAMAGE_DONE_VERSUS_AURASTATE, [victim, spellProto, this](AuraEffect const* aurEff)
     {
+        if (aurEff->GetMiscValueB() == ASCENSION_SCHOOLMASK_AURASTATE_DAMAGE &&
+            !(aurEff->GetSpellInfo()->GetSchoolMask() &
+                (spellProto ? spellProto->GetSchoolMask() : SPELL_SCHOOL_MASK_NORMAL)))
+            return false;
         return (victim->HasAuraState(AuraStateType(aurEff->GetMiscValue())) && (!spellProto || spellProto->ValidateAttribute6SpellDamageMods(this, aurEff, false)));
     });
 
