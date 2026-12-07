@@ -5849,6 +5849,27 @@ bool Unit::HasAuras(SearchMethod sm, std::vector<uint32>& spellIds) const
     }
 }
 
+// Port from CoA src/server/game/Entities/Unit/Unit.cpp; CoA iterates SpellMgr::GetSpellAndRelatives, here only the spell itself.
+bool Unit::HasAuraOrTwin(uint32 spellId, ObjectGuid casterGUID) const
+{
+    return HasAura(spellId, casterGUID);
+}
+
+Aura* Unit::GetAuraOfRankedSpellOrTwin(uint32 spellId, ObjectGuid casterGUID) const
+{
+    return GetAuraOfRankedSpell(spellId, casterGUID);
+}
+
+AuraEffect* Unit::GetAuraEffectOfRankedSpellOrTwin(uint32 spellId, uint8 effIndex, ObjectGuid casterGUID) const
+{
+    return GetAuraEffectOfRankedSpell(spellId, effIndex, casterGUID);
+}
+
+void Unit::RemoveAurasDueToSpellOrTwin(uint32 spellId)
+{
+    RemoveAurasDueToSpell(spellId);
+}
+
 bool Unit::HasAura(uint32 spellId, ObjectGuid casterGUID, ObjectGuid itemCasterGUID, uint8 reqEffMask) const
 {
     if (GetAuraApplication(spellId, casterGUID, itemCasterGUID, reqEffMask))
@@ -8694,7 +8715,7 @@ uint32 Unit::SpellDamageBonusDone(Unit* victim, SpellInfo const* spellProto, uin
             coeff = bonus->dot_damage;
             if (bonus->ap_dot_bonus > 0)
             {
-                WeaponAttackType attType = (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE) ? RANGED_ATTACK : BASE_ATTACK;
+                WeaponAttackType attType = (spellProto->UseRangedAttackPowerForDamage || (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE)) ? RANGED_ATTACK : BASE_ATTACK; // UseRangedAttackPowerForDamage: Port from CoA
                 float APbonus = float(victim->GetTotalAuraModifier(attType == BASE_ATTACK ? SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS : SPELL_AURA_RANGED_ATTACK_POWER_ATTACKER_BONUS));
                 APbonus += GetTotalAttackPowerValue(attType);
                 DoneTotal += int32(bonus->ap_dot_bonus * stack * ApCoeffMod * APbonus);
@@ -8705,7 +8726,7 @@ uint32 Unit::SpellDamageBonusDone(Unit* victim, SpellInfo const* spellProto, uin
             coeff = bonus->direct_damage;
             if (bonus->ap_bonus > 0)
             {
-                WeaponAttackType attType = (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE) ? RANGED_ATTACK : BASE_ATTACK;
+                WeaponAttackType attType = (spellProto->UseRangedAttackPowerForDamage || (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE)) ? RANGED_ATTACK : BASE_ATTACK; // UseRangedAttackPowerForDamage: Port from CoA
                 float APbonus = float(victim->GetTotalAuraModifier(attType == BASE_ATTACK ? SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS : SPELL_AURA_RANGED_ATTACK_POWER_ATTACKER_BONUS));
                 APbonus += GetTotalAttackPowerValue(attType);
                 DoneTotal += int32(bonus->ap_bonus * stack * ApCoeffMod * APbonus);
@@ -8745,6 +8766,9 @@ uint32 Unit::SpellDamageBonusDone(Unit* victim, SpellInfo const* spellProto, uin
 uint32 Unit::SpellDamageBonusTaken(Unit* caster, SpellInfo const* spellProto, uint32 pdamage, DamageEffectType damagetype, uint32 stack)
 {
     if (!spellProto || damagetype == DIRECT_DAMAGE)
+        return pdamage;
+
+    if (spellProto->AscensionInheritsResolvedAmount) // Port from CoA Unit.cpp
         return pdamage;
 
     int32 TakenTotal = 0;
@@ -9517,6 +9541,8 @@ uint32 Unit::SpellHealingBonusDone(Unit* victim, SpellInfo const* spellProto, ui
 
 uint32 Unit::SpellHealingBonusTaken(Unit* caster, SpellInfo const* spellProto, uint32 healamount, DamageEffectType damagetype, uint32 stack)
 {
+    if (spellProto && spellProto->AscensionInheritsResolvedAmount) // Port from CoA Unit.cpp
+        return healamount;
     float TakenTotalMod = 1.0f;
     float minval = 0.0f;
 

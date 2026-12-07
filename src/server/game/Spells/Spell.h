@@ -25,6 +25,7 @@
 #include "SharedDefines.h"
 #include "SpellInfo.h"
 #include "Unit.h"
+#include <map>
 
 class Unit;
 class Player;
@@ -612,6 +613,28 @@ public:
     void LoadScripts();
     std::list<TargetInfo>* GetUniqueTargetInfo() { return &m_UniqueTargetInfo; }
 
+    // Port from CoA src/server/game/Spells/Spell.h
+    bool TryMarkScriptEventHandled(uint8 eventIndex) const
+    {
+        if (eventIndex >= 32)
+            return false;
+
+        uint32 eventMask = 1u << eventIndex;
+        if (m_scriptEventMask & eventMask)
+            return false;
+
+        m_scriptEventMask |= eventMask;
+        return true;
+    }
+
+    // Script-owned snapshots live with the cast, including delayed targets. Keys are spell ids.
+    void SetScriptValue(uint32 key, uint64 value) { m_scriptValues[key] = value; }
+    uint64 GetScriptValue(uint32 key) const
+    {
+        auto itr = m_scriptValues.find(key);
+        return itr != m_scriptValues.end() ? itr->second : 0;
+    }
+
     // number of units hit by the given effect - only meaningful once targets have been fully selected
     [[nodiscard]] int32 GetUnitTargetCountForEffect(SpellEffIndex effect) const;
     // position of the unit in the list of units hit by the given effect, -1 when it is not part of that list
@@ -654,6 +677,8 @@ public:
     bool m_canReflect;                                  // can reflect this spell?
 
     uint8 m_spellFlags;                                 // for spells whose target was changed in cast i.e. due to reflect
+    mutable uint32 m_scriptEventMask = 0;               // per-cast bookkeeping, including read-only proc callbacks (Port from CoA)
+    std::map<uint32, uint64> m_scriptValues;            // Port from CoA
 
     bool m_autoRepeat;
     uint8 m_runesState;

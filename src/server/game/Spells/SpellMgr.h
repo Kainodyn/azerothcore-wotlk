@@ -784,6 +784,12 @@ public:
     void UnloadSpellInfoChains();
     void LoadSpellTalentRanks();
     void LoadSpellRanks();
+    // Port from CoA SpellMgr.h. Spell twins are not used in this core (only CoA's Warcraft Reborn/Seasonal use them),
+    // so these are identity stubs: the source of a spell is itself, and the twin of a stock spell is the stock spell.
+    /// the spell a twin takes its data from, or the spell itself
+    [[nodiscard]] uint32 GetSpellTwinSource(uint32 spellId) const { return spellId; }
+    /// the twin or namesake of a stock spell that belongs with a related spell's own twin, or the stock spell
+    [[nodiscard]] uint32 GetSpellTwinFor(uint32 stockSpellId, uint32 /*relatedSpellId*/) const { return stockSpellId; }
     void LoadSpellRequired();
     void LoadSpellLearnSkills();
     void LoadSpellTargetPositions();

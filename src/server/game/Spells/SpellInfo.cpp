@@ -1354,6 +1354,28 @@ bool SpellInfo::IsBreakingStealth() const
     return !(AttributesEx & SPELL_ATTR1_ALLOW_WHILE_STEALTHED);
 }
 
+// Port from CoA src/server/game/Spells/SpellInfo.cpp
+int32 SpellInfo::GetComboPointPowerBonus(Unit* caster, uint8 effIndex, uint32 comboPoints) const
+{
+    if (!caster || !HasComboPointPowerBonus(effIndex))
+        return 0;
+
+    float const power = caster->GetTotalAttackPowerValue(BASE_ATTACK) + caster->SpellBaseDamageBonusDone(GetSchoolMask());
+    float const cp = float(comboPoints);
+    return int32(power * (ComboPointPowerSquare[effIndex] * cp * cp + ComboPointPowerFlat[effIndex]));
+}
+
+// Port from CoA SpellInfo.cpp. CoA also applies SPELLMOD_MAX_AURA_STACKS here; that spell mod does not exist in this core yet.
+uint8 SpellInfo::CalcMaxAuraStacks(Unit* /*caster*/) const
+{
+    // Zero denotes an aura which cannot stack.
+    if (!StackAmount)
+        return 0;
+
+    float maximum = float(StackAmount);
+    return uint8(std::clamp(maximum, 1.0f, 255.0f));
+}
+
 bool SpellInfo::IsRangedWeaponSpell() const
 {
     return (SpellFamilyName == SPELLFAMILY_HUNTER && !(SpellFamilyFlags[1] & 0x10000000)) // for 53352, cannot find better way

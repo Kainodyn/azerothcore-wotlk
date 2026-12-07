@@ -22,6 +22,7 @@
 #include "Object.h"
 #include "SharedDefines.h"
 #include "SpellAuraDefines.h"
+#include <array>
 #include <boost/container/flat_set.hpp>
 #include "Util.h"
 
@@ -393,6 +394,21 @@ public:
     SpellRangeEntry const* RangeEntry;
     float  Speed;
     uint32 StackAmount;
+    // Port from CoA SpellInfo.h. Defaults are off, so behaviour is unchanged until a script/correction sets them.
+    // Override only the stat source of native damage AP coefficients.
+    bool UseRangedAttackPowerForDamage = false;
+    // Resolved amount is copied from a source hit that already includes target modifiers.
+    bool AscensionInheritsResolvedAmount = false;
+    // Ascension finishers scale with (AP + SP) * (square * cp * cp + flat) per effect (Eviscerate's
+    // "(AP+SP)*5*5*0.02"); when set, it replaces the stock per-combo-point attack power part.
+    std::array<float, MAX_SPELL_EFFECTS> ComboPointPowerSquare = {};
+    std::array<float, MAX_SPELL_EFFECTS> ComboPointPowerFlat = {};
+    [[nodiscard]] bool HasComboPointPowerBonus(uint8 effIndex) const
+    {
+        return ComboPointPowerSquare[effIndex] != 0.0f || ComboPointPowerFlat[effIndex] != 0.0f;
+    }
+    int32 GetComboPointPowerBonus(Unit* caster, uint8 effIndex, uint32 comboPoints) const;
+    uint8 CalcMaxAuraStacks(Unit* caster = nullptr) const;
     std::array<uint32, 2> Totem;
     std::array<int32, MAX_SPELL_REAGENTS>  Reagent;
     std::array<uint32, MAX_SPELL_REAGENTS> ReagentCount;

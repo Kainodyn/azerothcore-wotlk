@@ -20,6 +20,7 @@
 
 #include "SpellAuraDefines.h"
 #include "Unit.h"
+#include <map>
 
 class Unit;
 class SpellInfo;
@@ -127,6 +128,19 @@ public:
     void Update(uint32 diff, Unit* caster);
 
     time_t GetApplyTime() const { return m_applyTime; }
+    // In-memory script snapshots belong to this aura instance, not to a unit-wide spell id. (Port from CoA SpellAuras.h)
+    void SetScriptValue(uint32 key, uint64 value)
+    {
+        if (value)
+            m_scriptValues[key] = value;
+        else
+            m_scriptValues.erase(key);
+    }
+    uint64 GetScriptValue(uint32 key) const
+    {
+        auto itr = m_scriptValues.find(key);
+        return itr != m_scriptValues.end() ? itr->second : 0;
+    }
     bool HasCasterDiedSinceApply(Unit const* caster) const;
     int32 GetMaxDuration() const { return m_maxDuration; }
     void SetMaxDuration(int32 duration) { m_maxDuration = duration; }
@@ -261,6 +275,7 @@ protected:
     ObjectGuid const m_castItemGuid;                    // it is NOT safe to keep a pointer to the item because it may get deleted
     uint32 const m_castItemEntry;                       // when deleted, we could retrieve some information from template instead
     time_t const m_applyTime;
+    std::map<uint32, uint64> m_scriptValues;            // Port from CoA
     Milliseconds m_refreshTime;                         // last apply or refresh, m_applyTime stays at the first one
     WorldObject* const m_owner;
 

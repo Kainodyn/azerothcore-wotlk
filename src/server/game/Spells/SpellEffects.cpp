@@ -587,7 +587,10 @@ void Spell::EffectSchoolDMG(SpellEffIndex effIndex)
                                             unitTarget->RemoveAuraFromStack(spellId, unitCaster->GetGUID());
 
                                     damage *= doses;
-                                    damage += int32(player->GetTotalAttackPowerValue(BASE_ATTACK) * 0.09f * combo);
+                                    if (m_spellInfo->HasComboPointPowerBonus(effIndex)) // Port from CoA SpellEffects.cpp
+                                        damage += m_spellInfo->GetComboPointPowerBonus(unitCaster, effIndex, combo);
+                                    else
+                                        damage += int32(player->GetTotalAttackPowerValue(BASE_ATTACK) * 0.09f * combo);
                                 }
 
                                 // Eviscerate and Envenom Bonus Damage (item set effect)
@@ -603,14 +606,25 @@ void Spell::EffectSchoolDMG(SpellEffIndex effIndex)
                         {
                             if (uint32 combo = unitCaster->ToPlayer()->GetComboPoints())
                             {
-                                float ap = unitCaster->GetTotalAttackPowerValue(BASE_ATTACK);
-                                damage += int32(ap * combo * 0.07f);
+                                if (m_spellInfo->HasComboPointPowerBonus(effIndex)) // Port from CoA SpellEffects.cpp
+                                    damage += m_spellInfo->GetComboPointPowerBonus(unitCaster, effIndex, combo);
+                                else
+                                {
+                                    float ap = unitCaster->GetTotalAttackPowerValue(BASE_ATTACK);
+                                    damage += int32(ap * combo * 0.07f);
+                                }
 
                                 // Eviscerate and Envenom Bonus Damage (item set effect)
                                 if (unitCaster->HasAura(37169))
                                     damage += combo * 40;
                             }
                         }
+                    }
+                    // Ascension finishers with no stock damage code (Crimson Tempest) (Port from CoA)
+                    else if (m_spellInfo->HasComboPointPowerBonus(effIndex))
+                    {
+                        if (Player* player = unitCaster ? unitCaster->ToPlayer() : nullptr)
+                            damage += m_spellInfo->GetComboPointPowerBonus(unitCaster, effIndex, player->GetComboPoints());
                     }
                     break;
                 }
