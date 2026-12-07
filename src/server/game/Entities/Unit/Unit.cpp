@@ -2272,6 +2272,28 @@ uint32 Unit::CalcArmorReducedDamage(Unit const* attacker, Unit const* victim, co
             if (aurEff->GetMiscValue() & SPELL_SCHOOL_MASK_NORMAL && aurEff->IsAffectedOnSpell(spellInfo))
                 armor = std::floor(AddPct(armor, -aurEff->GetAmount()));
 
+        // Port fra CoA: Ascension-aura 338 (ignorer armor) brukes både som attacker-buff og som caster-spesifikk debuff på offeret.
+        // Ingen stock-spell har aura 338.
+        {
+            int32 ignoreArmorPct = attacker->GetTotalAuraModifier(
+                SPELL_AURA_ASCENSION_MOD_IGNORE_ARMOR_PCT, [spellInfo](AuraEffect const* aurEff)
+            {
+                return !aurEff->GetSpellInfo()->Effects[aurEff->GetEffIndex()].SpellClassMask || aurEff->IsAffectedOnSpell(spellInfo);
+            });
+            if (attacker != victim)
+            {
+                ignoreArmorPct += victim->GetTotalAuraModifier(
+                    SPELL_AURA_ASCENSION_MOD_IGNORE_ARMOR_PCT, [attacker, spellInfo](AuraEffect const* aurEff)
+                {
+                    return attacker->GetGUID() == aurEff->GetCasterGUID() &&
+                        (!aurEff->GetSpellInfo()->Effects[aurEff->GetEffIndex()].SpellClassMask || aurEff->IsAffectedOnSpell(spellInfo));
+                });
+            }
+
+            if (ignoreArmorPct)
+                armor = std::floor(AddPct(armor, -ignoreArmorPct));
+        }
+
         // Apply Player CR_ARMOR_PENETRATION rating and buffs from stances\specializations etc.
         if (attacker->IsPlayer())
         {
@@ -3697,6 +3719,14 @@ float Unit::GetUnitCriticalChance(WeaponAttackType attackType, Unit const* victi
     crit += victim->GetTotalAuraModifier(SPELL_AURA_MOD_CRIT_CHANCE_FOR_CASTER, [this](AuraEffect const* aurEff)
     {
        return GetGUID() == aurEff->GetCasterGUID();
+    });
+
+    // Port fra CoA: Ascension-aura 330 (ekstra krit mot mål fra denne casteren), fysisk skole
+    crit += victim->GetTotalAuraModifier(
+        SPELL_AURA_ASCENSION_MOD_CRIT_CHANCE_AGAINST_TARGET, [this](AuraEffect const* aurEff)
+    {
+        return GetGUID() == aurEff->GetCasterGUID() &&
+            (aurEff->GetMiscValue() & SPELL_SCHOOL_MASK_NORMAL);
     });
 
     // reduce crit chance from Rating for players
@@ -8782,6 +8812,23 @@ uint32 Unit::SpellDamageBonusTaken(Unit* caster, SpellInfo const* spellProto, ui
     // multiplicative bonus, for example Dispersion + Shadowform (0.10*0.85=0.085)
     TakenTotalMod *= GetTotalAuraMultiplierByMiscMask(SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN, spellProto->GetSchoolMask());
 
+    // Port fra CoA: aura 214 med MiscValueB == 1 = periodisk skade tatt fra denne casteren (Shadow Embrace, Haunt m.fl.).
+    // Stock-effekter med aura 214 har MiscValueB 0 og påvirkes ikke.
+    if (damagetype == DOT && caster)
+        TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_214, [caster, spellProto](AuraEffect const* effect)
+        {
+            return effect->GetMiscValueB() == 1 && effect->GetCasterGUID() == caster->GetGUID() &&
+                (effect->GetMiscValue() & spellProto->GetSchoolMask());
+        });
+
+    // Port fra CoA: Pyroclasmic Ignition (271125): Explosive Shot gjør +20 % (spiller) / +30 % (andre) mot mål med
+    // casterens Living Bomb. Bare med talentet (stock er uendret).
+    if (caster && caster->IsPlayer() && caster->HasAura(271125) &&
+        spellProto->SpellFamilyName == SPELLFAMILY_HUNTER && spellProto->SpellName[LOCALE_enUS] &&
+        std::string_view(spellProto->SpellName[LOCALE_enUS]) == "Explosive Shot" &&
+        GetAuraOfRankedSpellOrTwin(44457, caster->GetGUID()))
+        AddPct(TakenTotalMod, IsPlayer() ? 20 : 30);
+
     TakenTotalMod = processDummyAuras(TakenTotalMod);
 
     // From caster spells
@@ -8917,6 +8964,12 @@ int32 Unit::SpellBaseDamageBonusDone(SpellSchoolMask schoolMask)
                 // 0 == any inventory type (not wand then)
                 aurEff->GetSpellInfo()->EquippedItemInventoryTypeMask == 0;
     });
+    // Port fra CoA: Ascension-aura 345 (flat spell power)
+    DoneAdvertisedBenefit += GetTotalAuraModifier(SPELL_AURA_ASCENSION_MOD_SPELL_POWER_FLAT,
+        [schoolMask](AuraEffect const* aurEff)
+        {
+            return !aurEff->GetMiscValue() || (aurEff->GetMiscValue() & schoolMask) != 0;
+        });
 
     if (IsPlayer())
     {
@@ -9250,6 +9303,23 @@ float Unit::SpellTakenCritChance(Unit const* caster, SpellInfo const* spellProto
             return caster->GetGUID() == aurEff->GetCasterGUID();
         });
     }
+
+    // Port fra CoA: Ascension-aura 330 (ekstra krit mot mål fra denne casteren)
+    if (caster)
+        crit_chance += GetTotalAuraModifier(
+            SPELL_AURA_ASCENSION_MOD_CRIT_CHANCE_AGAINST_TARGET, [caster, schoolMask](AuraEffect const* aurEff)
+        {
+            return caster->GetGUID() == aurEff->GetCasterGUID() &&
+                (aurEff->GetMiscValue() & schoolMask);
+        });
+
+    // Port fra CoA: Low Tide (270391): Nature-healing får ekstra krit bare mot casterens Riptide-mål. Bare med talentet.
+    if (caster && (schoolMask & SPELL_SCHOOL_MASK_NATURE) && spellProto->IsPositive() &&
+        (spellProto->HasEffect(SPELL_EFFECT_HEAL) || spellProto->HasAura(SPELL_AURA_PERIODIC_HEAL)) &&
+        caster->HasAura(270391) &&
+        GetAuraEffect(SPELL_AURA_PERIODIC_HEAL, SPELLFAMILY_SHAMAN, 0, 0, 0x10, caster->GetGUID()))
+        if (AuraEffect const* lowTide = caster->GetAuraEffect(270391, EFFECT_0))
+            crit_chance += lowTide->GetAmount();
 
     // Modify critical chance by victim SPELL_AURA_MOD_ATTACKER_SPELL_AND_WEAPON_CRIT_CHANCE
     // xinef: should be calculated at the end
@@ -9656,6 +9726,9 @@ uint32 Unit::SpellHealingBonusTaken(Unit* caster, SpellInfo const* spellProto, u
             });
         TakenTotalMod *= GetTotalAuraMultiplier(SPELL_AURA_MOD_HEALING_RECEIVED, [caster, spellProto](AuraEffect const* aurEff)
         {
+           // Port fra CoA: Frozen Light (271315) gjelder bare Cryotherapy-healen (271303)
+           if (aurEff->GetId() == 271315 && spellProto->Id != 271303)
+               return false;
            return caster->GetGUID() == aurEff->GetCasterGUID() && aurEff->IsAffectedOnSpell(spellProto);
         });
     }
@@ -9696,6 +9769,12 @@ int32 Unit::SpellBaseHealingBonusDone(SpellSchoolMask schoolMask)
     {
         return !aurEff->GetMiscValue() || (aurEff->GetMiscValue() & schoolMask) != 0;
     });
+    // Port fra CoA: Ascension-aura 345 (flat spell power)
+    AdvertisedBenefit += GetTotalAuraModifier(SPELL_AURA_ASCENSION_MOD_SPELL_POWER_FLAT,
+        [schoolMask](AuraEffect const* aurEff)
+        {
+            return !aurEff->GetMiscValue() || (aurEff->GetMiscValue() & schoolMask) != 0;
+        });
 
     // Healing bonus of spirit, intellect and strength
     if (IsPlayer())

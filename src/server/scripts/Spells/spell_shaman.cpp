@@ -33,6 +33,7 @@
 enum ShamanSpells
 {
     SPELL_SHAMAN_GLYPH_OF_FERAL_SPIRIT          = 63271,
+    SPELL_SHAMAN_GLYPH_OF_FERAL_SPIRIT_HERO     = 118767, // klasseløs glyf (port fra CoA, steg 6)
     SPELL_SHAMAN_ANCESTRAL_AWAKENING_PROC       = 52752,
     SPELL_SHAMAN_BIND_SIGHT                     = 6277,
     SPELL_SHAMAN_CLEANSING_TOTEM_EFFECT         = 52025,
@@ -47,6 +48,7 @@ enum ShamanSpells
     SPELL_SHAMAN_GLYPH_OF_EARTH_SHIELD          = 63279,
     SPELL_SHAMAN_GLYPH_OF_HEALING_STREAM_TOTEM  = 55456,
     SPELL_SHAMAN_GLYPH_OF_MANA_TIDE             = 55441,
+    SPELL_SHAMAN_GLYPH_OF_MANA_TIDE_HERO        = 118126, // klasseløs glyf (port fra CoA, steg 6)
     SPELL_SHAMAN_GLYPH_OF_STONECLAW_TOTEM       = 63298,
     SPELL_SHAMAN_GLYPH_OF_THUNDERSTORM          = 62132,
     SPELL_SHAMAN_ITEM_LIGHTNING_SHIELD          = 23552,
@@ -238,6 +240,8 @@ class spell_sha_feral_spirit_scaling : public AuraScript
             int32 modifier = 30;
             if (AuraEffect const* gofsEff = owner->GetAuraEffect(SPELL_SHAMAN_GLYPH_OF_FERAL_SPIRIT, EFFECT_0))
                 modifier += gofsEff->GetAmount();
+            else if (AuraEffect const* gofsEff = owner->GetAuraEffect(SPELL_SHAMAN_GLYPH_OF_FERAL_SPIRIT_HERO, EFFECT_0))
+                modifier += gofsEff->GetAmount();
 
             amount = CalculatePct(std::max<int32>(0, owner->GetTotalAttackPowerValue(BASE_ATTACK)), modifier);
         }
@@ -250,6 +254,8 @@ class spell_sha_feral_spirit_scaling : public AuraScript
         {
             int32 modifier = 30;
             if (AuraEffect const* gofsEff = owner->GetAuraEffect(SPELL_SHAMAN_GLYPH_OF_FERAL_SPIRIT, EFFECT_0))
+                modifier += gofsEff->GetAmount();
+            else if (AuraEffect const* gofsEff = owner->GetAuraEffect(SPELL_SHAMAN_GLYPH_OF_FERAL_SPIRIT_HERO, EFFECT_0))
                 modifier += gofsEff->GetAmount();
 
             amount = CalculatePct(std::max<int32>(0, owner->GetTotalAttackPowerValue(BASE_ATTACK)), modifier);
@@ -1130,8 +1136,12 @@ class spell_sha_mana_tide_totem : public SpellScript
                     int32 effValue = GetEffectValue();
                     // Glyph of Mana Tide
                     if (Unit* owner = caster->GetOwner())
+                    {
                         if (AuraEffect* dummy = owner->GetAuraEffect(SPELL_SHAMAN_GLYPH_OF_MANA_TIDE, 0))
                             effValue += dummy->GetAmount();
+                        if (AuraEffect* dummy = owner->GetAuraEffect(SPELL_SHAMAN_GLYPH_OF_MANA_TIDE_HERO, 0))
+                            effValue += dummy->GetAmount();
+                    }
                     // Regenerate 6% of Total Mana Every 3 secs
                     int32 effBasePoints0 = int32(CalculatePct(unitTarget->GetMaxPower(POWER_MANA), effValue));
                     caster->CastCustomSpell(unitTarget, SPELL_SHAMAN_MANA_TIDE_TOTEM, &effBasePoints0, nullptr, nullptr, true, nullptr, nullptr, GetOriginalCaster()->GetGUID());

@@ -3615,6 +3615,14 @@ SpellMissInfo WorldObject::MagicSpellHitResult(Unit* victim, SpellInfo const* sp
             modHitChance -= int32(victim->ToPlayer()->GetRatingBonusValue(CR_HIT_TAKEN_SPELL));
     }
 
+    // Port fra CoA: Tree of Wrath (271151): Lightning Bolt og Chain Lightning treffer alltid (+100 % hit)
+    if (unitCaster && unitCaster->HasAura(271151) && spellInfo->SpellFamilyName == SPELLFAMILY_SHAMAN && spellInfo->SpellName[LOCALE_enUS])
+    {
+        std::string_view const name = spellInfo->SpellName[LOCALE_enUS];
+        if (name == "Lightning Bolt" || name == "Chain Lightning")
+            modHitChance += 100;
+    }
+
     int32 HitChance = modHitChance * 100;
     // Increase hit chance from attacker SPELL_AURA_MOD_SPELL_HIT_CHANCE and attacker ratings
     if (unitCaster)

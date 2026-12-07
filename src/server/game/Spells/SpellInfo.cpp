@@ -2990,7 +2990,11 @@ int32 SpellInfo::CalcPowerCost(WorldObject const* caster, SpellSchoolMask school
     }
 
     // PCT mod from user auras by school
-    powerCost = int32(powerCost * (1.0f + unitCaster->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_COST_MULTIPLIER) + school)));
+    // Port fra CoA: aura 357 gjelder bare naturlig instante, ikke-kanaliserte mana-spells
+    float powerCostMultiplier = unitCaster->GetFloatValue(static_cast<uint16>(UNIT_FIELD_POWER_COST_MULTIPLIER) + school);
+    if (PowerType == POWER_MANA && !IsChanneled() && (!CastTimeEntry || CastTimeEntry->CastTime == 0))
+        powerCostMultiplier -= float(unitCaster->GetTotalAuraModifier(SPELL_AURA_ASCENSION_MOD_INSTANT_MANA_COST_PCT)) / 100.0f;
+    powerCost = int32(powerCost * (1.0f + powerCostMultiplier));
     if (powerCost < 0)
         powerCost = 0;
     return powerCost;

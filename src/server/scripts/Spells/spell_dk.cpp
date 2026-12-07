@@ -42,6 +42,7 @@ enum DeathKnightSpells
     SPELL_SHADOWMOURNE_SOUL_FRAGMENT            = 71905,
     SPELL_SHADOWMOURNE_CHAOS_BANE_BUFF          = 73422,
     SPELL_DK_ANTI_MAGIC_SHELL_TALENT            = 51052,
+    SPELL_DK_SKELETON_KING                      = 299140, // Ascension-talent (port fra CoA, steg 6)
     SPELL_DK_BLACK_ICE_R1                       = 49140,
     SPELL_DK_BLOOD_BOIL_TRIGGERED               = 65658,
     SPELL_DK_BLOOD_GORGED_HEAL                  = 50454,
@@ -1622,7 +1623,9 @@ class spell_dk_death_pact : public SpellScript
         if (target)
         {
             // xinef: remove all auras preventing effect execution
-            target->RemoveAllAurasOnDeath();
+            // Port fra CoA: Skeleton King (299140): Death Pact ofrer ikke lenger minionen, som beholder auraene sine
+            if (!GetCaster()->HasAura(SPELL_DK_SKELETON_KING))
+                target->RemoveAllAurasOnDeath();
             targetList.push_back(target);
         }
     }

@@ -426,6 +426,12 @@ public:
     void EffectActivateSpec(SpellEffIndex effIndex);
     void EffectPlaySound(SpellEffIndex effIndex);
     void EffectRemoveAura(SpellEffIndex effIndex);
+    // Port fra CoA (steg 6)
+    void EffectAscensionModifyCooldown(SpellEffIndex effIndex);
+    void EffectAscensionPlaySpellVisualKit(SpellEffIndex effIndex);
+    void EffectAscensionModifyAuraCharges(SpellEffIndex effIndex);
+    void EffectAscensionModifyAuraStacksBySpell(SpellEffIndex effIndex);
+    void EffectAscensionTriggerSpellDelayed(SpellEffIndex effIndex);
     void EffectCastButtons(SpellEffIndex effIndex);
     void EffectRechargeManaGem(SpellEffIndex effIndex);
 

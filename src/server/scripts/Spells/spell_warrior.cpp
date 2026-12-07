@@ -49,6 +49,25 @@ enum WarriorSpells
     SPELL_WARRIOR_LAST_STAND_TRIGGERED              = 12976,
     SPELL_WARRIOR_RETALIATION_DAMAGE                = 20240,
     SPELL_WARRIOR_SLAM                              = 50783,
+    // Port fra CoA (steg 6): Wildcard-Slam-variantene og skadespellene deres
+    SPELL_WARRIOR_ARCANE_SLAM_FIRST_RANK            = 903100,
+    SPELL_WARRIOR_ARCANE_SLAM_LAST_RANK             = 903109,
+    SPELL_WARRIOR_ARCANE_SLAM_DAMAGE                = 903242,
+    SPELL_WARRIOR_SHADOW_SLAM_FIRST_RANK            = 903110,
+    SPELL_WARRIOR_SHADOW_SLAM_LAST_RANK             = 903119,
+    SPELL_WARRIOR_SHADOW_SLAM_DAMAGE                = 903243,
+    SPELL_WARRIOR_BURNING_SLAM_FIRST_RANK           = 903120,
+    SPELL_WARRIOR_BURNING_SLAM_LAST_RANK            = 903129,
+    SPELL_WARRIOR_BURNING_SLAM_DAMAGE               = 903244,
+    SPELL_WARRIOR_FROZEN_SLAM_FIRST_RANK            = 903130,
+    SPELL_WARRIOR_FROZEN_SLAM_LAST_RANK             = 903139,
+    SPELL_WARRIOR_FROZEN_SLAM_DAMAGE                = 903245,
+    SPELL_WARRIOR_STORM_SLAM_FIRST_RANK             = 903140,
+    SPELL_WARRIOR_STORM_SLAM_LAST_RANK              = 903149,
+    SPELL_WARRIOR_STORM_SLAM_DAMAGE                 = 903246,
+    SPELL_WARRIOR_BRILLIANT_SLAM_FIRST_RANK         = 907906,
+    SPELL_WARRIOR_BRILLIANT_SLAM_LAST_RANK          = 907915,
+    SPELL_WARRIOR_BRILLIANT_SLAM_DAMAGE             = 903247,
     SPELL_WARRIOR_SUDDEN_DEATH                      = 52437,
     SPELL_WARRIOR_SUDDEN_DEATH_R1                   = 29723,
     SPELL_WARRIOR_SUNDER_ARMOR                      = 58567,
@@ -322,9 +341,36 @@ class spell_warr_slam : public SpellScript
 {
     PrepareSpellScript(spell_warr_slam);
 
-    bool Validate(SpellInfo const* /*spellInfo*/) override
+    struct SlamVariant
     {
-        return ValidateSpellInfo({ SPELL_WARRIOR_SLAM });
+        uint32 FirstRank;
+        uint32 LastRank;
+        uint32 DamageSpell;
+    };
+
+    static constexpr SlamVariant SlamVariants[] =
+    {
+        { SPELL_WARRIOR_ARCANE_SLAM_FIRST_RANK, SPELL_WARRIOR_ARCANE_SLAM_LAST_RANK, SPELL_WARRIOR_ARCANE_SLAM_DAMAGE },
+        { SPELL_WARRIOR_SHADOW_SLAM_FIRST_RANK, SPELL_WARRIOR_SHADOW_SLAM_LAST_RANK, SPELL_WARRIOR_SHADOW_SLAM_DAMAGE },
+        { SPELL_WARRIOR_BURNING_SLAM_FIRST_RANK, SPELL_WARRIOR_BURNING_SLAM_LAST_RANK, SPELL_WARRIOR_BURNING_SLAM_DAMAGE },
+        { SPELL_WARRIOR_FROZEN_SLAM_FIRST_RANK, SPELL_WARRIOR_FROZEN_SLAM_LAST_RANK, SPELL_WARRIOR_FROZEN_SLAM_DAMAGE },
+        { SPELL_WARRIOR_STORM_SLAM_FIRST_RANK, SPELL_WARRIOR_STORM_SLAM_LAST_RANK, SPELL_WARRIOR_STORM_SLAM_DAMAGE },
+        { SPELL_WARRIOR_BRILLIANT_SLAM_FIRST_RANK, SPELL_WARRIOR_BRILLIANT_SLAM_LAST_RANK, SPELL_WARRIOR_BRILLIANT_SLAM_DAMAGE },
+    };
+
+    // Stock-Slam (alle ranker) gir alltid SPELL_WARRIOR_SLAM; bare id-ene i variantområdene gir noe annet
+    static uint32 DamageSpell(SpellInfo const* info)
+    {
+        for (SlamVariant const& variant : SlamVariants)
+            if (info->Id >= variant.FirstRank && info->Id <= variant.LastRank)
+                return variant.DamageSpell;
+
+        return SPELL_WARRIOR_SLAM;
+    }
+
+    bool Validate(SpellInfo const* info) override
+    {
+        return ValidateSpellInfo({ DamageSpell(info) });
     }
 
     void SendMiss(SpellMissInfo missInfo)
@@ -335,7 +381,7 @@ class spell_warr_slam : public SpellScript
             {
                 if (Unit* target = GetHitUnit())
                 {
-                    caster->SendSpellMiss(target, SPELL_WARRIOR_SLAM, missInfo);
+                    caster->SendSpellMiss(target, DamageSpell(GetSpellInfo()), missInfo);
                 }
             }
         }
@@ -344,7 +390,7 @@ class spell_warr_slam : public SpellScript
     void HandleDummy(SpellEffIndex /*effIndex*/)
     {
         if (GetHitUnit())
-            GetCaster()->CastCustomSpell(SPELL_WARRIOR_SLAM, SPELLVALUE_BASE_POINT0, GetEffectValue(), GetHitUnit(), TRIGGERED_FULL_MASK);
+            GetCaster()->CastCustomSpell(DamageSpell(GetSpellInfo()), SPELLVALUE_BASE_POINT0, GetEffectValue(), GetHitUnit(), TRIGGERED_FULL_MASK);
     }
 
     void Register() override

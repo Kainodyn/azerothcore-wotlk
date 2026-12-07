@@ -235,25 +235,25 @@ pEffect SpellEffects[TOTAL_SPELL_EFFECTS] =
     &Spell::EffectActivateSpec,                             //162 SPELL_EFFECT_TALENT_SPEC_SELECT       activate primary/secondary spec
     &Spell::EffectNULL,                                     //163 unused
     &Spell::EffectRemoveAura,                               //164 SPELL_EFFECT_REMOVE_AURA
-    &Spell::EffectNULL,                                     //165 Ascension-effekt (portes senere)
+    &Spell::EffectAscensionModifyCooldown,                  //165 SPELL_EFFECT_ASCENSION_MODIFY_COOLDOWN (port fra CoA)
     &Spell::EffectNULL,                                     //166 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //167 Ascension-effekt (portes senere)
-    &Spell::EffectNULL,                                     //168 Ascension-effekt (portes senere)
+    &Spell::EffectAscensionPlaySpellVisualKit,              //168 SPELL_EFFECT_ASCENSION_PLAY_SPELL_VISUAL_KIT (port fra CoA)
     &Spell::EffectNULL,                                     //169 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //170 Ascension-effekt (portes senere)
-    &Spell::EffectNULL,                                     //171 Ascension-effekt (portes senere)
+    &Spell::EffectAscensionModifyAuraCharges,               //171 SPELL_EFFECT_ASCENSION_MODIFY_AURA_CHARGES (port fra CoA)
     &Spell::EffectNULL,                                     //172 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //173 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //174 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //175 Ascension-effekt (portes senere)
-    &Spell::EffectNULL,                                     //176 Ascension-effekt (portes senere)
+    &Spell::EffectAscensionModifyAuraStacksBySpell,         //176 SPELL_EFFECT_ASCENSION_MODIFY_AURA_STACKS_2 (port fra CoA)
     &Spell::EffectNULL,                                     //177 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //178 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //179 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //180 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //181 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //182 Ascension-effekt (portes senere)
-    &Spell::EffectNULL,                                     //183 Ascension-effekt (portes senere)
+    &Spell::EffectAscensionTriggerSpellDelayed,             //183 SPELL_EFFECT_ASCENSION_TRIGGER_SPELL_DELAYED (port fra CoA)
     &Spell::EffectNULL,                                     //184 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //185 Ascension-effekt (portes senere)
     &Spell::EffectNULL,                                     //186 Ascension-effekt (portes senere)
@@ -1680,7 +1680,8 @@ void Spell::EffectHeal(SpellEffIndex effIndex)
                 modOwner->ApplySpellMod(m_spellInfo->Id, SPELLMOD_DAMAGE, addhealth);
 
             // Glyph of Swiftmend
-            if (!caster->HasAura(54824))
+            // Port fra CoA: 118033 er den klasseløse Glyph of Swiftmend; 415014 Everliving (Mystic Enchant) beholder også HoT-ene
+            if (!caster->HasAura(54824) && !caster->HasAura(118033) && !caster->HasAura(415014))
                 unitTarget->RemoveAura(targetAura->GetId(), targetAura->GetCasterGUID());
 
             //addhealth += tickheal * tickcount;
@@ -6771,4 +6772,183 @@ void Spell::EffectSummonRaFFriend(SpellEffIndex  /*effIndex*/)
     data << uint32(unitCaster->GetZoneId());
     data << uint32(MAX_PLAYER_SUMMON_DELAY * IN_MILLISECONDS); // auto decline after msecs
     player->SendDirectMessage(&data);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Port fra CoA 8c9f01a52 (SpellEffects.cpp): Ascension-effektene 165, 168, 171, 176 og 183 (steg 6).
+// Forenklinger mot CoA: ingen klassespesifikke unntak (Stormbringer-Static), og ingen resend av global cooldown.
+// ---------------------------------------------------------------------------------------------------------------
+namespace
+{
+void ResetAscensionCooldown(Player* player, uint32 spellId, bool resetCategory)
+{
+    if (!player || !spellId)
+        return;
+
+    player->GetSpellHistory()->ResetCooldown(spellId, true);
+
+    if (resetCategory)
+        if (SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellId))
+            if (uint32 category = spellInfo->GetCategory())
+                player->RemoveCategoryCooldown(category);
+}
+
+void ModifyAscensionRankCooldown(Player* player, uint32 spellId, int32 delta, bool resetCategory)
+{
+    // delta 0 er Ascensions reset-vakt; ekstra flagg = nullstill også delt kategori
+    if (!delta)
+    {
+        ResetAscensionCooldown(player, spellId, resetCategory);
+        return;
+    }
+
+    if (delta < 0)
+    {
+        uint32 remaining = player->GetSpellCooldownDelay(spellId);
+        uint64 reduction = uint64(-int64(delta));
+        if (!remaining || reduction >= remaining)
+        {
+            ResetAscensionCooldown(player, spellId, resetCategory);
+            return;
+        }
+    }
+
+    player->ModifySpellCooldown(spellId, delta);
+}
+
+// Ascension-data navngir ofte rang 1, mens cooldownen tilhører rangen spilleren har.
+void ModifyAscensionCooldown(Player* player, uint32 spellId, int32 delta, bool resetCategory)
+{
+    if (!player || !spellId)
+        return;
+
+    for (uint32 rankId = sSpellMgr->GetFirstSpellInChain(spellId); rankId;
+        rankId = sSpellMgr->GetNextSpellInChain(rankId))
+        if (rankId == spellId || player->GetSpellCooldownDelay(rankId))
+            ModifyAscensionRankCooldown(player, rankId, delta, resetCategory);
+}
+
+void ModifyAscensionAuraStacks(Unit* caster, Unit* target, uint32 auraSpellId, int32 delta)
+{
+    if (!caster || !target || !auraSpellId || !delta)
+        return;
+
+    if (Aura* aura = target->GetAura(auraSpellId))
+    {
+        aura->ModStackAmount(delta);
+        return;
+    }
+
+    if (delta < 0)
+        return;
+
+    if (Aura* aura = caster->AddAura(auraSpellId, target))
+        if (delta > 1)
+            aura->ModStackAmount(delta - 1);
+}
+}
+
+// Effekt 165: endre resterende cooldown på MiscValue-spellen med basepoints (ms); 0 = reset, MiscValueB = også kategori
+void Spell::EffectAscensionModifyCooldown(SpellEffIndex effIndex)
+{
+    if (effectHandleMode != SPELL_EFFECT_HANDLE_HIT_TARGET)
+        return;
+
+    Unit* target = unitTarget ? unitTarget : m_caster->ToUnit();
+    Player* player = target ? target->ToPlayer() : nullptr;
+    SpellEffectInfo const& effect = m_spellInfo->Effects[effIndex];
+    ModifyAscensionCooldown(player, effect.MiscValue, damage, effect.MiscValueB != 0);
+}
+
+// Effekt 168: visuell kit på målet (SMSG_PLAY_SPELL_VISUAL)
+void Spell::EffectAscensionPlaySpellVisualKit(SpellEffIndex effIndex)
+{
+    if (effectHandleMode != SPELL_EFFECT_HANDLE_HIT_TARGET || !unitTarget)
+        return;
+
+    if (uint32 kit = uint32(m_spellInfo->Effects[effIndex].MiscValue))
+        unitTarget->SendPlaySpellVisual(kit);
+}
+
+// Effekt 171: endre ladninger på MiscValue-auraen med basepoints (uten terningkast); 0 ladninger fjerner auraen
+void Spell::EffectAscensionModifyAuraCharges(SpellEffIndex effIndex)
+{
+    if (effectHandleMode != SPELL_EFFECT_HANDLE_HIT_TARGET)
+        return;
+
+    Unit* caster = m_caster->ToUnit();
+    Unit* target = unitTarget ? unitTarget : caster;
+    SpellEffectInfo const& effect = m_spellInfo->Effects[effIndex];
+    if (!caster || !target || !effect.MiscValue || !effect.BasePoints)
+        return;
+
+    Aura* aura = target->GetAuraOfRankedSpell(effect.MiscValue, caster->GetGUID());
+    if (!aura)
+        aura = target->GetAuraOfRankedSpell(effect.MiscValue);
+    if (!aura)
+        return;
+
+    int32 const charges = int32(aura->GetCharges()) + effect.BasePoints;
+    if (charges <= 0)
+        aura->Remove(AURA_REMOVE_BY_EXPIRE);
+    else
+        aura->SetCharges(uint8(std::min(charges, 255)));
+}
+
+// Effekt 176: endre stacks på MiscValue-auraen med effektverdien (oppretter auraen ved positivt tall)
+void Spell::EffectAscensionModifyAuraStacksBySpell(SpellEffIndex effIndex)
+{
+    if (effectHandleMode != SPELL_EFFECT_HANDLE_HIT_TARGET)
+        return;
+
+    Unit* caster = m_caster->ToUnit();
+    Unit* target = unitTarget ? unitTarget : caster;
+    SpellEffectInfo const& effect = m_spellInfo->Effects[effIndex];
+    ModifyAscensionAuraStacks(caster, target, effect.MiscValue, damage);
+}
+
+// Effekt 183: kast TriggerSpell om `damage` ms (forsinket kø på casteren)
+void Spell::EffectAscensionTriggerSpellDelayed(SpellEffIndex effIndex)
+{
+    if (effectHandleMode != SPELL_EFFECT_HANDLE_LAUNCH_TARGET &&
+        effectHandleMode != SPELL_EFFECT_HANDLE_LAUNCH)
+        return;
+
+    Unit* caster = m_caster->ToUnit();
+    if (!caster)
+        return;
+
+    SpellEffectInfo const& effect = m_spellInfo->Effects[effIndex];
+    SpellInfo const* triggeredSpell = sSpellMgr->GetSpellInfo(effect.TriggerSpell);
+    if (!triggeredSpell)
+        return;
+
+    Unit* target = nullptr;
+    if (effectHandleMode == SPELL_EFFECT_HANDLE_LAUNCH_TARGET)
+    {
+        if (!triggeredSpell->NeedsToBeTriggeredByCaster(m_spellInfo, effIndex))
+            return;
+        target = unitTarget;
+    }
+    else
+    {
+        if (triggeredSpell->NeedsToBeTriggeredByCaster(m_spellInfo, effIndex) &&
+            (effect.GetProvidedTargetMask() & TARGET_FLAG_UNIT_MASK))
+            return;
+        target = m_targets.GetUnitTarget();
+    }
+
+    if (!target)
+        target = caster;
+
+    ObjectGuid targetGuid = target->GetGUID();
+    uint32 triggeredSpellId = triggeredSpell->Id;
+    Milliseconds delay(std::max<int32>(1, damage));
+    caster->m_Events.AddEventAtOffset(
+        [caster, targetGuid, triggeredSpellId]()
+        {
+            if (Unit* delayedTarget = ObjectAccessor::GetUnit(*caster, targetGuid))
+                caster->CastSpell(delayedTarget, triggeredSpellId, true);
+        },
+        delay);
 }

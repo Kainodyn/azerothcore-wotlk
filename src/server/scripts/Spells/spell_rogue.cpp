@@ -38,6 +38,8 @@ enum RogueSpells
     SPELL_ROGUE_GLYPH_OF_PREPARATION            = 56819,
     SPELL_ROGUE_KILLING_SPREE                   = 51690,
     SPELL_ROGUE_KILLING_SPREE_TELEPORT          = 57840,
+    SPELL_ROGUE_EDGE_OF_FURY_TALENT             = 276397, // Port fra CoA (steg 6)
+    SPELL_ROGUE_EDGE_OF_FURY_TOGGLE             = 985227,
     SPELL_ROGUE_KILLING_SPREE_WEAPON_DMG        = 57841,
     SPELL_ROGUE_KILLING_SPREE_DMG_BUFF          = 61851,
     SPELL_ROGUE_PREY_ON_THE_WEAK                = 58670,
@@ -339,9 +341,18 @@ class spell_rog_killing_spree_aura : public AuraScript
 
                 GetTarget()->CastSpell(target, SPELL_ROGUE_KILLING_SPREE_TELEPORT, true);
 
+                // Port fra CoA: Edge of Fury (276397 / 985227): "Killing Spree no longer teleports you"; teleport-spellen
+                // kastes fortsatt (spell_dummyfix_rogue_edge_of_fury_teleport avbryter flyttingen), treffene kommer fra
+                // rogue-ens posisjon. Uten disse auraene er atferden stock.
+                bool const keepPosition = GetTarget()->HasAura(SPELL_ROGUE_EDGE_OF_FURY_TALENT) ||
+                    GetTarget()->HasAura(SPELL_ROGUE_EDGE_OF_FURY_TOGGLE);
+
                 // xinef: ensure fast coordinates switch, dont wait for client to send opcode
-                WorldLocation const& dest = GetTarget()->ToPlayer()->GetTeleportDest();
-                GetTarget()->ToPlayer()->UpdatePosition(dest, true);
+                if (!keepPosition)
+                {
+                    WorldLocation const& dest = GetTarget()->ToPlayer()->GetTeleportDest();
+                    GetTarget()->ToPlayer()->UpdatePosition(dest, true);
+                }
 
                 GetTarget()->CastSpell(target, SPELL_ROGUE_KILLING_SPREE_WEAPON_DMG, TriggerCastFlags(TRIGGERED_FULL_MASK & ~TRIGGERED_DONT_REPORT_CAST_ERROR));
                 break;

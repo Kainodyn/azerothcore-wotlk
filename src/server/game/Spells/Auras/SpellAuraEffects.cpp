@@ -279,7 +279,7 @@ pAuraEffectHandler AuraEffectHandler[TOTAL_AURAS] =
     &AuraEffect::HandleAuraModIncreaseFlightSpeed,                //211 SPELL_AURA_MOD_FLIGHT_SPEED_NOT_STACK
     &AuraEffect::HandleAuraModRangedAttackPowerOfStatPercent,     //212 SPELL_AURA_MOD_RANGED_ATTACK_POWER_OF_STAT_PERCENT
     &AuraEffect::HandleNoImmediateEffect,                         //213 SPELL_AURA_MOD_RAGE_FROM_DAMAGE_DEALT implemented in Unit::RewardRage
-    &AuraEffect::HandleNULL,                                      //214 Tamed Pet Passive
+    &AuraEffect::HandleNoImmediateEffect,                         //214 Port fra CoA: periodisk skade tatt fra caster (Unit::SpellDamageBonusTaken)
     &AuraEffect::HandleArenaPreparation,                          //215 SPELL_AURA_ARENA_PREPARATION
     &AuraEffect::HandleModCastingSpeed,                           //216 SPELL_AURA_HASTE_SPELLS
     &AuraEffect::HandleNULL,                                      //217 69106 - killing spree helper - unknown use
@@ -395,22 +395,22 @@ pAuraEffectHandler AuraEffectHandler[TOTAL_AURAS] =
     &AuraEffect::HandleNULL,                                      //327 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //328 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //329 Ascension-aura (portes senere)
-    &AuraEffect::HandleNULL,                                      //330 Ascension-aura (portes senere)
+    &AuraEffect::HandleNoImmediateEffect,                         //330 SPELL_AURA_ASCENSION_MOD_CRIT_CHANCE_AGAINST_TARGET
     &AuraEffect::HandleNULL,                                      //331 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //332 Ascension-aura (portes senere)
-    &AuraEffect::HandleNULL,                                      //333 Ascension-aura (portes senere)
+    &AuraEffect::HandleAscensionModHitChanceAll,                  //333 SPELL_AURA_ASCENSION_MOD_HIT_CHANCE_ALL_PCT
     &AuraEffect::HandleNULL,                                      //334 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //335 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //336 Ascension-aura (portes senere)
     &AuraEffect::HandleNoImmediateEffect,                         //337 SPELL_AURA_ASCENSION_OVERRIDE_SPELL (brukt i Player::HasActiveSpell)
-    &AuraEffect::HandleNULL,                                      //338 Ascension-aura (portes senere)
+    &AuraEffect::HandleNoImmediateEffect,                         //338 SPELL_AURA_ASCENSION_MOD_IGNORE_ARMOR_PCT
     &AuraEffect::HandleNULL,                                      //339 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //340 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //341 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //342 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //343 Ascension-aura (portes senere)
-    &AuraEffect::HandleNULL,                                      //344 Ascension-aura (portes senere)
-    &AuraEffect::HandleNULL,                                      //345 Ascension-aura (portes senere)
+    &AuraEffect::HandleAscensionModAttackPowerFlat,               //344 SPELL_AURA_ASCENSION_MOD_ATTACK_POWER_FLAT
+    &AuraEffect::HandleModHealingDone,                            //345 SPELL_AURA_ASCENSION_MOD_SPELL_POWER_FLAT
     &AuraEffect::HandleNULL,                                      //346 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //347 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //348 Ascension-aura (portes senere)
@@ -422,7 +422,7 @@ pAuraEffectHandler AuraEffectHandler[TOTAL_AURAS] =
     &AuraEffect::HandleNoImmediateEffect,                         //354 SPELL_AURA_ASCENSION_PROC_PERCENT_EVENT (proc: HandleAscensionPercentEventProc)
     &AuraEffect::HandleNULL,                                      //355 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //356 Ascension-aura (portes senere)
-    &AuraEffect::HandleNULL,                                      //357 Ascension-aura (portes senere)
+    &AuraEffect::HandleNoImmediateEffect,                         //357 SPELL_AURA_ASCENSION_MOD_INSTANT_MANA_COST_PCT
     &AuraEffect::HandleNULL,                                      //358 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //359 Ascension-aura (portes senere)
     &AuraEffect::HandleNULL,                                      //360 Ascension-aura (portes senere)
@@ -1350,6 +1350,11 @@ bool AuraEffect::CheckEffectProc(AuraApplication* aurApp, ProcEventInfo& eventIn
                 return false;
             break;
         case SPELL_AURA_MOD_CASTING_SPEED_NOT_STACK:
+            // Port fra CoA: Words of Time (270532): Borrowed Time prokker ikke
+            if (aurApp->GetTarget()->HasAura(270532) && GetSpellInfo()->SpellFamilyName == SPELLFAMILY_PRIEST &&
+                GetSpellInfo()->SpellName[LOCALE_enUS] &&
+                std::string_view(GetSpellInfo()->SpellName[LOCALE_enUS]) == "Borrowed Time")
+                return false;
             // skip melee hits and instant cast spells
             if (!eventInfo.GetProcSpell() || !eventInfo.GetProcSpell()->GetCastTime())
                 return false;
@@ -1368,6 +1373,19 @@ bool AuraEffect::CheckEffectProc(AuraApplication* aurApp, ProcEventInfo& eventIn
                 return false;
             break;
         }
+        case SPELL_AURA_214:
+            // Port fra CoA: bare MiscValueB == 1 (periodisk skade fra caster)
+            if (GetMiscValueB() == 1)
+            {
+                Unit* actor = eventInfo.GetActor();
+                DamageInfo* damage = eventInfo.GetDamageInfo();
+                if (!actor || GetCasterGUID() != actor->GetGUID() || !damage || !damage->GetDamage() ||
+                    eventInfo.GetActionTarget() != aurApp->GetTarget() ||
+                    !(eventInfo.GetTypeMask() & PROC_FLAG_TAKEN_PERIODIC) ||
+                    !(GetMiscValue() & eventInfo.GetSchoolMask()))
+                    return false;
+            }
+            break;
         case SPELL_AURA_REFLECT_SPELLS_SCHOOL:
             // Skip melee hits and spells with wrong school
             if (!spellInfo || !(spellInfo->GetSchoolMask() & GetMiscValue()))
@@ -4828,6 +4846,18 @@ void AuraEffect::HandleModSpellHitChance(AuraApplication const* aurApp, uint8 mo
         target->m_modSpellHitChance += (apply) ? GetAmount() : (-GetAmount());
 }
 
+void AuraEffect::HandleAscensionModHitChanceAll(AuraApplication const* aurApp, uint8 mode, bool apply) const
+{
+    HandleModHitChance(aurApp, mode, apply);
+    HandleModSpellHitChance(aurApp, mode, apply);
+}
+
+void AuraEffect::HandleAscensionModAttackPowerFlat(AuraApplication const* aurApp, uint8 mode, bool apply) const
+{
+    HandleAuraModAttackPower(aurApp, mode, apply);
+    HandleAuraModRangedAttackPower(aurApp, mode, apply);
+}
+
 void AuraEffect::HandleModSpellCritChance(AuraApplication const* aurApp, uint8 mode, bool apply) const
 {
     if (!(mode & (AURA_EFFECT_HANDLE_CHANGE_AMOUNT_MASK | AURA_EFFECT_HANDLE_STAT)))
@@ -6533,7 +6563,13 @@ void AuraEffect::HandlePeriodicDamageAurasTick(Unit* target, Unit* caster) const
     damage = std::max(0, dmg);
     cleanDamage.mitigated_damage = std::max(0, mitigatedDamage);
 
-    DamageInfo dmgInfo(caster, target, damage, GetSpellInfo(), GetSpellInfo()->GetSchoolMask(), DOT, cleanDamage.mitigated_damage);
+    // Port fra CoA: Umbral Wounds (299000): "While in Shadowform, your Deep Wounds deal Shadowstrike damage" -- tikket
+    // absorberes, resistes og gjøres som Shadow + Physical. Bare med talentet (ellers stock).
+    SpellSchoolMask periodicSchoolMask = GetSpellInfo()->GetSchoolMask();
+    if (caster && GetId() == 12721 /*Deep Wounds*/ && caster->GetShapeshiftForm() == FORM_SHADOW && caster->HasAura(299000))
+        periodicSchoolMask = SpellSchoolMask(SPELL_SCHOOL_MASK_NORMAL | SPELL_SCHOOL_MASK_SHADOW);
+
+    DamageInfo dmgInfo(caster, target, damage, GetSpellInfo(), periodicSchoolMask, DOT, cleanDamage.mitigated_damage);
     Unit::CalcAbsorbResist(dmgInfo, false, GetCasterLevel());
 
     uint32 absorb = dmgInfo.GetAbsorb();
@@ -7180,7 +7216,8 @@ void AuraEffect::HandleRaidProcFromChargeWithValueAuraProc(AuraApplication* aurA
     enum
     {
         SPELL_PRAYER_OF_MENDING_HEAL   = 33110,
-        SPELL_PRAYER_OF_MENDING_VISUAL = 41637
+        SPELL_PRAYER_OF_MENDING_VISUAL = 41637,
+        SPELL_SAY_YOUR_PRAYERS         = 278530  // Ascension-talent (port fra CoA)
     };
 
     Unit* target = aurApp->GetTarget();
@@ -7195,6 +7232,18 @@ void AuraEffect::HandleRaidProcFromChargeWithValueAuraProc(AuraApplication* aurA
     int32 value = GetAmount();
 
     int32 jumps = GetBase()->GetCharges();
+
+    // Port fra CoA: Say Your Prayers (278530): "$s1% chance not to consume a charge when it jumps to a new target" og
+    // "The last charge of Prayer of Mending heals for $s2% more". Uten talentet er atferden stock.
+    AuraEffect const* sayYourPrayersChance = nullptr;
+    int32 heal = value;
+    if (Unit* talentCaster = GetCaster())
+    {
+        sayYourPrayersChance = talentCaster->GetAuraEffect(SPELL_SAY_YOUR_PRAYERS, EFFECT_0);
+        if (jumps <= 0)
+            if (AuraEffect const* lastCharge = talentCaster->GetAuraEffect(SPELL_SAY_YOUR_PRAYERS, EFFECT_1))
+                AddPct(heal, lastCharge->GetAmount());
+    }
 
     // current aura expire on proc finish
     GetBase()->SetCharges(0);
@@ -7219,12 +7268,13 @@ void AuraEffect::HandleRaidProcFromChargeWithValueAuraProc(AuraApplication* aurA
                 target->CastSpell(triggerTarget, SPELL_PRAYER_OF_MENDING_VISUAL, true, nullptr, this, GetCasterGUID());
                 target->CastCustomSpell(triggerTarget, GetId(), &value, nullptr, nullptr, true, nullptr, this, GetCasterGUID());
                 if (Aura* aura = triggerTarget->GetAura(GetId(), GetCasterGUID()))
-                    aura->SetCharges(jumps);
+                    aura->SetCharges(sayYourPrayersChance && roll_chance_i(sayYourPrayersChance->GetAmount()) ?
+                        jumps + 1 : jumps);
             }
         }
     }
 
-    target->CastCustomSpell(target, SPELL_PRAYER_OF_MENDING_HEAL, &value, nullptr, nullptr, true, nullptr, this, GetCasterGUID());
+    target->CastCustomSpell(target, SPELL_PRAYER_OF_MENDING_HEAL, &heal, nullptr, nullptr, true, nullptr, this, GetCasterGUID());
 }
 
 int32 AuraEffect::GetTotalTicks() const

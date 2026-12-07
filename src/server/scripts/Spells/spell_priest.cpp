@@ -15,7 +15,9 @@
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "CellImpl.h"
 #include "GridNotifiers.h"
+#include "GridNotifiersImpl.h"
 #include "Player.h"
 #include "SpellAuraEffects.h"
 #include "SpellMgr.h"
@@ -658,7 +660,7 @@ class spell_pri_penance : public SpellScript
 };
 
 // -17 - Power Word: Shield
-static int32 CalculateSpellAmount(Unit* caster, int32 amount, SpellInfo const* spellInfo, AuraEffect const* aurEff)
+static int32 CalculateSpellAmount(Unit* caster, int32 amount, SpellInfo const* spellInfo, AuraEffect const* aurEff, Unit const* target = nullptr)
 {
     // +80.68% from sp bonus
     float bonus = 0.8068f;
@@ -695,6 +697,10 @@ static int32 CalculateSpellAmount(Unit* caster, int32 amount, SpellInfo const* s
         AddPct(amount, bgDampening->GetAmount());
     }
 
+    // Port fra CoA: Dominant Word: Shield (270561): +75% mot mål under 75% helse. Bare med talentet (ellers stock).
+    if (target && target->HealthBelowPct(75) && caster->HasAura(270561))
+        AddPct(amount, 75);
+
     return amount;
 };
 
@@ -711,7 +717,7 @@ class spell_pri_power_word_shield_aura : public AuraScript
     {
         canBeRecalculated = false;
         if (Unit* caster = GetCaster())
-            amount = CalculateSpellAmount(caster, amount, GetSpellInfo(), aurEff);
+            amount = CalculateSpellAmount(caster, amount, GetSpellInfo(), aurEff, GetTarget());
     }
 
     void ReflectDamage(AuraEffect* aurEff, DamageInfo& dmgInfo, uint32& absorbAmount)
@@ -751,7 +757,7 @@ class spell_pri_power_word_shield : public SpellScript
         if (AuraEffect* aurEff = target->GetAuraEffect(SPELL_AURA_SCHOOL_ABSORB, (SpellFamilyNames)GetSpellInfo()->SpellFamilyName, GetSpellInfo()->SpellIconID, EFFECT_0))
         {
             int32 newAmount = GetSpellInfo()->Effects[EFFECT_0].CalcValue(caster, nullptr, nullptr);
-            newAmount = CalculateSpellAmount(caster, newAmount, GetSpellInfo(), aurEff);
+            newAmount = CalculateSpellAmount(caster, newAmount, GetSpellInfo(), aurEff, target);
 
             if (aurEff->GetAmount() > newAmount)
                 return SPELL_FAILED_AURA_BOUNCED;
@@ -1040,6 +1046,45 @@ class spell_pri_vampiric_embrace : public AuraScript
             return;
 
         int32 selfHeal = CalculatePct(static_cast<int32>(damageInfo->GetDamage()), aurEff->GetAmount());
+
+        // Port fra CoA: Vampirism (277003): "scales with Healing Power and heals the lowest-health ally in your party or
+        // raid. It no longer provides additional healing to you. Targets do not need to be in your party or raid. Each
+        // heal cannot exceed 5% of your maximum health." Uten talentet er atferden stock.
+        if (Unit* priest = GetTarget())
+            if (priest->HasAura(277003))
+            {
+                SpellInfo const* healSpell = sSpellMgr->GetSpellInfo(SPELL_PRIEST_VAMPIRIC_EMBRACE_HEAL);
+                if (!healSpell)
+                    return;
+
+                float const radius = healSpell->Effects[EFFECT_0].CalcRadius(priest);
+                std::list<Unit*> allies;
+                Acore::AnyFriendlyUnitInObjectRangeCheck check(priest, priest, radius);
+                Acore::UnitListSearcher<Acore::AnyFriendlyUnitInObjectRangeCheck> searcher(priest, allies, check);
+                Cell::VisitObjects(priest, searcher, radius);
+
+                Unit* lowest = nullptr;
+                for (Unit* ally : allies)
+                    if (ally != priest && ally->IsControlledByPlayer() && !ally->IsFullHealth() &&
+                        (!lowest || ally->GetHealthPct() < lowest->GetHealthPct()))
+                        lowest = ally;
+                if (!lowest)
+                    return;
+
+                // 1.5 s / 3.5 s: koeffisient for en instant direkte heal (talenten oppgir ingen)
+                int32 const bonus = int32(priest->SpellBaseHealingBonusDone(healSpell->GetSchoolMask()) * (1500.0f / 3500.0f));
+                int32 heal = selfHeal + std::max<int32>(bonus, 0);
+                if (heal > 0)
+                    heal = int32(lowest->SpellHealingBonusTaken(priest, healSpell, uint32(heal), HEAL));
+                heal = std::min<int32>(heal, priest->CountPctFromMaxHealth(5));
+                if (heal <= 0)
+                    return;
+
+                HealInfo healInfo(priest, lowest, heal, healSpell, healSpell->GetSchoolMask());
+                priest->HealBySpell(healInfo);
+                return;
+            }
+
         int32 partyHeal = selfHeal / 5;
         GetTarget()->CastCustomSpell(GetTarget(), SPELL_PRIEST_VAMPIRIC_EMBRACE_HEAL, &partyHeal, &selfHeal, nullptr, true, nullptr, aurEff);
     }
