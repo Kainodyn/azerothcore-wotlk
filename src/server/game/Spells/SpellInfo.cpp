@@ -2858,9 +2858,10 @@ uint32 SpellInfo::CalcCastTime(WorldObject* caster, Spell* spell) const
     if (!CastTimeEntry)
         return 0;
 
+    // Ascension sin Extensions.dll NOP-er klientens +500 ms for ranged-slot-spells (0x007FF2A5, SpellRec::GetCastTime),
+    // så CastTimeEntry er grunnlaget. Port av CoA eb375ef59 (målt i Wine: klienten 2000 ms, serveren sendte 2500 ms
+    // for Steady Shot).
     int32 castTime = CastTimeEntry->CastTime;
-    if (HasAttribute(SPELL_ATTR0_USES_RANGED_SLOT) && (!IsAutoRepeatRangedSpell()))
-        castTime += 500;
 
     if (caster)
         caster->ModSpellCastTime(this, castTime, spell);
