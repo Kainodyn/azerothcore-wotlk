@@ -1829,6 +1829,7 @@ public:
     bool HasSpellMod(SpellModifier* mod, Spell* spell);
     template <class T>
     void ApplySpellMod(uint32 spellId, SpellModOp op, T& basevalue, Spell* spell = nullptr, bool temporaryPet = false);
+    SpellSchoolMask GetAscensionSchoolOverride(SpellInfo const* spellInfo, Spell* spell); // Ascension: port from CoA
     void RemoveSpellMods(Spell* spell);
     void RestoreSpellMods(Spell* spell, uint32 ownerAuraId = 0, Aura* aura = nullptr);
     void RestoreAllSpellMods(uint32 ownerAuraId = 0, Aura* aura = nullptr);

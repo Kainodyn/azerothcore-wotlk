@@ -2757,6 +2757,8 @@ void Unit::CalcAbsorbResist(DamageInfo& dmgInfo, bool Splited, uint8 casterLevel
 
 void Unit::CalcHealAbsorb(HealInfo& healInfo)
 {
+    sScriptMgr->OnBeforeHealAbsorb(healInfo); // Ascension: port from CoA
+
     if (!healInfo.GetHeal())
         return;
 
@@ -8629,6 +8631,41 @@ float Unit::SpellPctDamageModsDone(Unit* victim, SpellInfo const* spellProto, Da
     return DoneTotalMod;
 }
 
+// Ascension: port from CoA
+float Unit::ApplyAscensionCoefficientMods(SpellInfo const* spellInfo, bool periodic, bool attackPower, float coeff) const
+{
+    Player* modOwner = GetSpellModOwner();
+    if (!spellInfo || !modOwner)
+        return coeff;
+
+    // The modifiers work in percent of power: a flat one adds points ("additional damage equal to 20% of your attack
+    // power"), a percent one scales the coefficient. Ascension has two equivalent attack power pairs.
+    coeff *= 100.0f;
+    if (attackPower)
+    {
+        modOwner->ApplySpellMod(spellInfo->Id, periodic ? SPELLMOD_AP_DOT_COEFFICIENT : SPELLMOD_AP_COEFFICIENT, coeff);
+        modOwner->ApplySpellMod(spellInfo->Id, periodic ? SPELLMOD_AP_DOT_COEFFICIENT_2 : SPELLMOD_AP_COEFFICIENT_2, coeff);
+    }
+    else
+    {
+        modOwner->ApplySpellMod(spellInfo->Id, SPELLMOD_SP_COEFFICIENT, coeff);
+        if (periodic)
+            modOwner->ApplySpellMod(spellInfo->Id, SPELLMOD_SP_DOT_COEFFICIENT, coeff);
+    }
+    return coeff / 100.0f;
+}
+
+// Ascension: port from CoA
+void Unit::ApplyAscensionVictimDamageMods(SpellInfo const* spellInfo, Unit const* victim, float& damage) const
+{
+    if (!spellInfo || !victim)
+        return;
+
+    if (Player* modOwner = GetSpellModOwner())
+        modOwner->ApplySpellMod(spellInfo->Id, victim->IsControlledByPlayer() ? SPELLMOD_DAMAGE_VS_PLAYERS :
+            SPELLMOD_DAMAGE_VS_CREATURES, damage);
+}
+
 uint32 Unit::SpellDamageBonusDone(Unit* victim, SpellInfo const* spellProto, uint32 pdamage, DamageEffectType damagetype, uint8 effIndex, float TotalMod, uint32 stack)
 {
     if (!spellProto || !victim || damagetype == DIRECT_DAMAGE)
@@ -8748,37 +8785,28 @@ uint32 Unit::SpellDamageBonusDone(Unit* victim, SpellInfo const* spellProto, uin
     // Check for table values
     float coeff = spellProto->Effects[effIndex].BonusMultiplier;
     SpellBonusEntry const* bonus = sSpellMgr->GetSpellBonusData(spellProto->Id);
+    float apCoeff = 0.0f;
     if (bonus)
     {
-        if (damagetype == DOT)
-        {
-            coeff = bonus->dot_damage;
-            if (bonus->ap_dot_bonus > 0)
-            {
-                WeaponAttackType attType = (spellProto->UseRangedAttackPowerForDamage || (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE)) ? RANGED_ATTACK : BASE_ATTACK; // UseRangedAttackPowerForDamage: Port from CoA
-                float APbonus = float(victim->GetTotalAuraModifier(attType == BASE_ATTACK ? SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS : SPELL_AURA_RANGED_ATTACK_POWER_ATTACKER_BONUS));
-                APbonus += GetTotalAttackPowerValue(attType);
-                DoneTotal += int32(bonus->ap_dot_bonus * stack * ApCoeffMod * APbonus);
-            }
-        }
-        else
-        {
-            coeff = bonus->direct_damage;
-            if (bonus->ap_bonus > 0)
-            {
-                WeaponAttackType attType = (spellProto->UseRangedAttackPowerForDamage || (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE)) ? RANGED_ATTACK : BASE_ATTACK; // UseRangedAttackPowerForDamage: Port from CoA
-                float APbonus = float(victim->GetTotalAuraModifier(attType == BASE_ATTACK ? SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS : SPELL_AURA_RANGED_ATTACK_POWER_ATTACKER_BONUS));
-                APbonus += GetTotalAttackPowerValue(attType);
-                DoneTotal += int32(bonus->ap_bonus * stack * ApCoeffMod * APbonus);
-            }
-        }
+        coeff = damagetype == DOT ? bonus->dot_damage : bonus->direct_damage;
+        apCoeff = damagetype == DOT ? bonus->ap_dot_bonus : bonus->ap_bonus;
     }
-    else
+    // Ascension: port from CoA. The attack power coefficient modifiers can also give a spell without a table row an
+    // attack power term
+    apCoeff = ApplyAscensionCoefficientMods(spellProto, damagetype == DOT, true, apCoeff);
+    if (apCoeff > 0)
     {
-        // No bonus damage for SPELL_DAMAGE_CLASS_NONE class spells by default
-        if (spellProto->DmgClass == SPELL_DAMAGE_CLASS_NONE)
-            return uint32(std::max((float(pdamage) + DoneTotal) * DoneTotalMod, 0.0f));
+        WeaponAttackType attType = (spellProto->UseRangedAttackPowerForDamage || (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE)) ? RANGED_ATTACK : BASE_ATTACK; // UseRangedAttackPowerForDamage: Port from CoA
+        float APbonus = float(victim->GetTotalAuraModifier(attType == BASE_ATTACK ? SPELL_AURA_MELEE_ATTACK_POWER_ATTACKER_BONUS : SPELL_AURA_RANGED_ATTACK_POWER_ATTACKER_BONUS));
+        APbonus += GetTotalAttackPowerValue(attType);
+        DoneTotal += int32(apCoeff * stack * ApCoeffMod * APbonus);
     }
+
+    // No bonus damage for SPELL_DAMAGE_CLASS_NONE class spells by default
+    if (!bonus && spellProto->DmgClass == SPELL_DAMAGE_CLASS_NONE)
+        return uint32(std::max((float(pdamage) + DoneTotal) * DoneTotalMod, 0.0f));
+
+    coeff = ApplyAscensionCoefficientMods(spellProto, damagetype == DOT, false, coeff); // Ascension: port from CoA
 
     // Default calculation
     if (coeff && DoneAdvertisedBenefit)
@@ -8799,6 +8827,7 @@ uint32 Unit::SpellDamageBonusDone(Unit* victim, SpellInfo const* spellProto, uin
     // apply spellmod to Done damage (flat and pct)
     if (Player* modOwner = GetSpellModOwner())
         modOwner->ApplySpellMod(spellProto->Id, damagetype == DOT ? SPELLMOD_DOT : SPELLMOD_DAMAGE, tmpDamage);
+    ApplyAscensionVictimDamageMods(spellProto, victim, tmpDamage); // Ascension: port from CoA
 
     return uint32(std::max(tmpDamage, 0.0f));
 }
@@ -9402,7 +9431,10 @@ uint32 Unit::SpellCriticalHealingBonus(Unit const* caster, SpellInfo const* spel
         // adds additional damage to critBonus (from talents)
         // xinef: used for death knight death coil
         if (Player* modOwner = caster->GetSpellModOwner())
+        {
             modOwner->ApplySpellMod(spellProto->Id, SPELLMOD_CRIT_DAMAGE_BONUS, crit_bonus);
+            modOwner->ApplySpellMod(spellProto->Id, SPELLMOD_CRIT_HEALING_BONUS, crit_bonus); // Ascension: port from CoA
+        }
     }
 
     if (crit_bonus > 0)
@@ -9556,22 +9588,11 @@ uint32 Unit::SpellHealingBonusDone(Unit* victim, SpellInfo const* spellProto, ui
 
     // Check for table values
     SpellBonusEntry const* bonus = sSpellMgr->GetSpellBonusData(spellProto->Id);
+    float apCoeff = 0.0f;
     if (bonus)
     {
-        if (damagetype == DOT)
-        {
-            coeff = bonus->dot_damage;
-            if (bonus->ap_dot_bonus > 0)
-                DoneTotal += int32(bonus->ap_dot_bonus * ApCoeffMod * stack * GetTotalAttackPowerValue(
-                                       (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE) ? RANGED_ATTACK : BASE_ATTACK));
-        }
-        else
-        {
-            coeff = bonus->direct_damage;
-            if (bonus->ap_bonus > 0)
-                DoneTotal += int32(bonus->ap_bonus * ApCoeffMod * stack * GetTotalAttackPowerValue(
-                                       (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE) ? RANGED_ATTACK : BASE_ATTACK));
-        }
+        coeff = damagetype == DOT ? bonus->dot_damage : bonus->direct_damage;
+        apCoeff = damagetype == DOT ? bonus->ap_dot_bonus : bonus->ap_bonus;
     }
     else
     {
@@ -9579,6 +9600,13 @@ uint32 Unit::SpellHealingBonusDone(Unit* victim, SpellInfo const* spellProto, ui
         if (spellProto->DmgClass == SPELL_DAMAGE_CLASS_NONE)
             return uint32(std::max(healamount * DoneTotalMod, 0.0f));
     }
+
+    // Ascension: port from CoA
+    apCoeff = ApplyAscensionCoefficientMods(spellProto, damagetype == DOT, true, apCoeff);
+    if (apCoeff > 0)
+        DoneTotal += int32(apCoeff * ApCoeffMod * stack * GetTotalAttackPowerValue(
+                               (spellProto->IsRangedWeaponSpell() && spellProto->DmgClass != SPELL_DAMAGE_CLASS_MELEE) ? RANGED_ATTACK : BASE_ATTACK));
+    coeff = ApplyAscensionCoefficientMods(spellProto, damagetype == DOT, false, coeff);
 
     // Default calculation
     if (DoneAdvertisedBenefit)
@@ -10312,6 +10340,7 @@ uint32 Unit::MeleeDamageBonusDone(Unit* victim, uint32 pdamage, WeaponAttackType
     if (spellProto)
         if (Player* modOwner = GetSpellModOwner())
             modOwner->ApplySpellMod(spellProto->Id, SPELLMOD_DAMAGE, tmpDamage);
+    ApplyAscensionVictimDamageMods(spellProto, victim, tmpDamage); // Ascension: port from CoA
 
     // bonus result can be negative
     return uint32(std::max(tmpDamage, 0.0f));

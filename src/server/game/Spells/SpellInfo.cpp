@@ -1365,14 +1365,21 @@ int32 SpellInfo::GetComboPointPowerBonus(Unit* caster, uint8 effIndex, uint32 co
     return int32(power * (ComboPointPowerSquare[effIndex] * cp * cp + ComboPointPowerFlat[effIndex]));
 }
 
-// Port from CoA SpellInfo.cpp. CoA also applies SPELLMOD_MAX_AURA_STACKS here; that spell mod does not exist in this core yet.
-uint8 SpellInfo::CalcMaxAuraStacks(Unit* /*caster*/) const
+// Port from CoA SpellInfo.cpp
+uint8 SpellInfo::CalcMaxAuraStacks(Unit* caster) const
 {
-    // Zero denotes an aura which cannot stack.
+    // Zero denotes an aura which cannot stack. A modifier must not make an
+    // unrelated, nonstacking helper stackable just because it shares a mask.
     if (!StackAmount)
         return 0;
 
     float maximum = float(StackAmount);
+    // Ascension: SPELLMOD_MAX_AURA_STACKS
+    if (caster)
+        if (Player* modOwner = caster->GetSpellModOwner())
+            modOwner->ApplySpellMod(Id, SPELLMOD_MAX_AURA_STACKS, maximum);
+
+    // Aura's stored stack count and the client update field are both uint8.
     return uint8(std::clamp(maximum, 1.0f, 255.0f));
 }
 

@@ -48,6 +48,12 @@ void ScriptMgr::OnHealthChanged(Unit* unit)
     CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_ON_HEALTH_CHANGED, script->OnHealthChanged(unit));
 }
 
+// Ascension: port from CoA
+void ScriptMgr::OnBeforeHealAbsorb(HealInfo& healInfo)
+{
+    CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_ON_BEFORE_HEAL_ABSORB, script->OnBeforeHealAbsorb(healInfo));
+}
+
 void ScriptMgr::OnHeal(Unit* healer, Unit* reciever, uint32& gain)
 {
     CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_ON_HEAL, script->OnHeal(healer, reciever, gain));

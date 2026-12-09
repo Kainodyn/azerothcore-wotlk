@@ -50,11 +50,14 @@ enum UnitHook
     UNITHOOK_ON_AFTER_AURA_EFFECT_CALCULATE_AMOUNT,
     UNITHOOK_MODIFY_SPELL_EFFECT_BASE_VALUE,
     UNITHOOK_ON_HEALTH_CHANGED,
+    // Ascension: port from CoA src/server/game/Scripting/ScriptDefines/UnitScript.h
+    UNITHOOK_ON_BEFORE_HEAL_ABSORB,
     UNITHOOK_END
 };
 
 enum ReputationRank : uint8;
 class ByteBuffer;
+class HealInfo;
 struct BuildValuesCachePosPointers;
 
 class UnitScript : public ScriptObject
@@ -136,6 +139,9 @@ public:
         uint8 /*effectIndex*/, float& /*value*/) { }
 
     virtual void OnHealthChanged(Unit* /*unit*/) { }
+
+    // Ascension: runs once for direct and periodic healing, before absorbs and overhealing.
+    virtual void OnBeforeHealAbsorb(HealInfo& /*healInfo*/) { }
 };
 
 #endif
