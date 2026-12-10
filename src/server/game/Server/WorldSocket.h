@@ -60,7 +60,14 @@ struct ClientPktHeader
     uint16 size;
     uint32 cmd;
 
-    bool IsValidSize() const { return size >= 4 && size < 10240; }
+    // Ascension (CoA): Extensions.dll-opcodes (fra FIRST_EXTENSION_MSG_TYPE) kan være større etter innlogging, f.eks.
+    // 0x643 Rapid Rolling med hele ønskelista (ca. 13 KB). Taket er da det 16-bits size-feltet rommer.
+    bool IsValidSize(bool authed) const
+    {
+        if (authed && cmd >= FIRST_EXTENSION_MSG_TYPE && cmd < NUM_MSG_TYPES)
+            return size >= 4;
+        return size >= 4 && size < 10240;
+    }
     bool IsValidOpcode() const { return cmd < NUM_OPCODE_HANDLERS; }
 };
 #pragma pack(pop)
