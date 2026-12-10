@@ -54,6 +54,13 @@ void ScriptMgr::OnBeforeHealAbsorb(HealInfo& healInfo)
     CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_ON_BEFORE_HEAL_ABSORB, script->OnBeforeHealAbsorb(healInfo));
 }
 
+// Ascension: port from CoA
+void ScriptMgr::OnSendAuraUpdate(Unit* target, Player* receiver, AuraApplication const* application, bool remove)
+{
+    CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_ON_SEND_AURA_UPDATE,
+        script->OnSendAuraUpdate(target, receiver, application, remove));
+}
+
 void ScriptMgr::OnHeal(Unit* healer, Unit* reciever, uint32& gain)
 {
     CALL_ENABLED_HOOKS(UnitScript, UNITHOOK_ON_HEAL, script->OnHeal(healer, reciever, gain));

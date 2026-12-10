@@ -574,6 +574,7 @@ public: /* UnitScript */
     void ModifySpellEffectBaseValue(Unit const* caster, SpellInfo const* spellInfo, uint8 effectIndex, float& value);
     void OnHealthChanged(Unit* unit);
     void OnBeforeHealAbsorb(HealInfo& healInfo); // Ascension: port from CoA
+    void OnSendAuraUpdate(Unit* target, Player* receiver, AuraApplication const* application, bool remove); // Ascension: port from CoA
     void OnDamage(Unit* attacker, Unit* victim, uint32& damage);
     void ModifyPeriodicDamageAurasTick(Unit* target, Unit* attacker, uint32& damage, SpellInfo const* spellInfo);
     void ModifyMeleeDamage(Unit* target, Unit* attacker, uint32& damage);

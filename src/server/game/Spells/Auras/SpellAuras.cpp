@@ -237,6 +237,7 @@ void AuraApplication::ClientUpdate(bool remove)
                 if (plr->NeedSendSpectatorData() && ArenaSpectator::ShouldSendAura(aura, GetEffectMask(), GetTarget()->GetGUID(), remove))
                     ArenaSpectator::SendCommand_Aura(plr->FindMap(), plr->GetGUID(), "AUR", aura->GetCasterGUID(), aura->GetSpellInfo()->Id, aura->GetSpellInfo()->IsPositive(), aura->GetSpellInfo()->Dispel, aura->GetDuration(), aura->GetMaxDuration(), (aura->GetCharges() > 1 ? aura->GetCharges() : aura->GetStackAmount()), remove);
 
+    sScriptMgr->OnSendAuraUpdate(_target, nullptr, this, remove); // Ascension: port from CoA
     _target->SendMessageToSet(&data, true);
 }
 

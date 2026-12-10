@@ -12094,6 +12094,7 @@ void Player::GetAurasForTarget(Unit* target, bool force /*= false*/)
         auraApp->BuildUpdatePacket(data, false);
     }
 
+    sScriptMgr->OnSendAuraUpdate(target, this, nullptr, false); // Ascension: port from CoA
     SendDirectMessage(&data);
 }
 

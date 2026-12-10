@@ -52,10 +52,13 @@ enum UnitHook
     UNITHOOK_ON_HEALTH_CHANGED,
     // Ascension: port from CoA src/server/game/Scripting/ScriptDefines/UnitScript.h
     UNITHOOK_ON_BEFORE_HEAL_ABSORB,
+    // Ascension: port from CoA src/server/game/Scripting/ScriptDefines/UnitScript.h
+    UNITHOOK_ON_SEND_AURA_UPDATE,
     UNITHOOK_END
 };
 
 enum ReputationRank : uint8;
+class AuraApplication;
 class ByteBuffer;
 class HealInfo;
 struct BuildValuesCachePosPointers;
@@ -142,6 +145,11 @@ public:
 
     // Ascension: runs once for direct and periodic healing, before absorbs and overhealing.
     virtual void OnBeforeHealAbsorb(HealInfo& /*healInfo*/) { }
+
+    // Ascension: runs before the stock aura packet is sent. A null receiver means the target's visible set;
+    // a null application means a full snapshot (SMSG_AURA_UPDATE_ALL).
+    virtual void OnSendAuraUpdate(Unit* /*target*/, Player* /*receiver*/, AuraApplication const* /*application*/,
+        bool /*remove*/) { }
 };
 
 #endif
